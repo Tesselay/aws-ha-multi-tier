@@ -93,7 +93,7 @@ init: deploy-registry deploy-secrets secrets $(META_ENV_PATH) deploy-alerts
 infrastructure: deploy-network deploy-ingress deploy-cluster 
 release: deploy-service deploy-dashboard
 
-test: smoke-test availability-test
+test: smoke-test acceptance-test availability-test
 smoke-test: smoke-test-target-group smoke-test-cluster smoke-test-elb health-test
 
 teardown-app: teardown-service 
@@ -274,7 +274,7 @@ acceptance-test:
 	source ./test-reachability.sh $(TARGETGROUP)
 
 availability-test:
-	source ./test-availability.sh "http://$(ELB)" "pha-cluster" "$(TASKS)"
+	source ./test-availability.sh "http://$(ELB)" "pha-cluster" $(shell jq ".FAULT_INJECTION_TOKEN" $(ENV_PATH)) "$(TASKS)"
 
 
 # ----- Signing ------------------------------------------------------------------------

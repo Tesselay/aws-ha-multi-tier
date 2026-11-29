@@ -3,8 +3,9 @@ set -euo pipefail
 
 declare -r URI="$1"
 declare -r CLUSTER="$2"
-declare TASKS="$3"
-TASKS=( $(echo $TASKS) )
+declare -r TOKEN="$3"
+declare TASKS="$4"
+read -r -a TASKS <<<"$TASKS"
 
 function verifyURI {
     declare -r _URI="$1"
@@ -42,28 +43,38 @@ function testAvailability {
     exit 1
 }
 
+echo "== Testing application on ${URI}."
+
 if ! verifyURI "$URI"; then
     echo "URI \"$URI\" cannot be reached."
 	exit 1
 fi
 
-echo "Testing availability via app healthcheck fault injection..."
+echo "== Testing application via fault injection on tasks ${TASKS[*]}."
+
+echo
 curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=health"
-testAvailability $URI
+testAvailability "$URI"
 
-echo "Testing availability via app fault injection while healthchecks stay positive..."
+echo
 curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=app&for=5m"
-testAvailability $URI 
+testAvailability "$URI" 
 
-echo "Testing availability via app wide fault injection..."
+echo
 curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=all"
-testAvailability $URI 
+testAvailability "$URI" 
 
-echo "Testing availability after stopping all tasks in one AZ..."
-aws ecs stop-task --cluster $CLUSTER --task "${TASKS[0]}" --no-cli-pager 1> /dev/null
-testAvailability $URI
+read -r -a TASKS <<<"$(aws ecs list-tasks --cluster pha-cluster --query 'taskArns[]' --output text --no-cli-pager)"
 
-echo "Testing durability after stopping all tasks..."
+echo "== Testing application availability by tearing down ECS tasks."
+
+echo "Testing availability after stopping all tasks in one AZ (${TASKS[0]})..."
+aws ecs stop-task --cluster "$CLUSTER" --task "${TASKS[0]}" --no-cli-pager 1> /dev/null
+testAvailability "$URI"
+
+read -r -a TASKS <<<"$(aws ecs list-tasks --cluster pha-cluster --query 'taskArns[]' --output text --no-cli-pager)"
+
+echo "Testing durability after stopping all tasks (${TASKS[*]})..."
 for TASK in "${TASKS[@]}"; do
     aws ecs stop-task --cluster $CLUSTER --task $TASK --no-cli-pager 1> /dev/null
 done

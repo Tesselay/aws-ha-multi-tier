@@ -326,11 +326,6 @@ Outputs:
     Value: !Ref ECSCluster
     Export:
       Name: !Sub ${AWS::StackName}-ClusterName
-  AutoScalingGroup:
-    Description: For the network reachability test.
-    Value: !GetAtt EC2AutoScalingGroup.AutoScalingGroupARN
-    Export:
-      Name: !Sub ${AWS::StackName}-AutoScalingGroupARN
   AutoScalingGroupName:
     Description: For CloudWatch dashboard.
     Value: !Ref EC2AutoScalingGroup

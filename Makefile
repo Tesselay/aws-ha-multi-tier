@@ -49,21 +49,21 @@ SHELL               := /bin/bash
 # ----- Phony Targets ------------------------------------------------------------------
 .PHONY: all init infrastructure login secrets verify teardown-stack teardown-all \
 		push push-image sign release \
-		test smoke-test availability-test \
+		test smoke-test acceptance-test availability-test \
 		local build-local run-local teardown-local \
 		local-test local-build-test local-run-test local-smoke-test local-teardown-test
 
 all: init login push-image sign verify infrastructure release
 push: push-image sign
 local: build-local run-local teardown-local
-local-test: build-test run-test smoke-test teardown-test
+local-test: local-build-test local-run-test local-smoke-test local-teardown-test
 
 help:
 	@sed -n '1,/^$$/s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
 
 
 # ----- Recipes ------------------------------------------------------------------------
-init infrastructure release login secrets sign verify $(META_ENV_PATH) test teardown-stack teardown-all smoke-test availability-test:
+init infrastructure release login secrets sign verify $(META_ENV_PATH) test teardown-stack teardown-all smoke-test acceptance-test availability-test:
 	$(DEPLOY) $@
 
 push-image: login build-local
