@@ -215,6 +215,11 @@ Resources:
                 - "${ARN}:PODTATO_SECRET_MESSAGE::"
                 - ARN:
                     Fn::ImportValue: !Sub ${SecretsStackName}-SecretsArn
+            - Name: FAULT_INJECTION_TOKEN
+              ValueFrom: !Sub
+                - "${ARN}:FAULT_INJECTION_TOKEN::"
+                - ARN:
+                    Fn::ImportValue: !Sub ${SecretsStackName}-SecretsArn
           LogConfiguration:
             LogDriver: awslogs
             Options:
@@ -546,3 +551,10 @@ Outputs:
     Value: !GetAtt ECSService.Name
     Export:
       Name: !Sub "${AWS::StackName}-ServiceName"
+  AppPortExport:
+    Description: For reachability test
+    Value: !Ref AppPort
+    Export:
+      Name: "AppPort"
+  
+    

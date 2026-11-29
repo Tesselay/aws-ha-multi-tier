@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 declare -r URI="$1"
 declare -r CLUSTER="$2"
@@ -43,14 +44,27 @@ function testAvailability {
 
 if ! verifyURI "$URI"; then
     echo "URI \"$URI\" cannot be reached."
+	exit 1
 fi
+
+echo "Testing availability via app healthcheck fault injection..."
+curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=health"
+testAvailability $URI
+
+echo "Testing availability via app fault injection while healthchecks stay positive..."
+curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=app&for=5m"
+testAvailability $URI 
+
+echo "Testing availability via app wide fault injection..."
+curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=all"
+testAvailability $URI 
 
 echo "Testing availability after stopping all tasks in one AZ..."
 aws ecs stop-task --cluster $CLUSTER --task "${TASKS[0]}" --no-cli-pager 1> /dev/null
 testAvailability $URI
 
 echo "Testing durability after stopping all tasks..."
-for TASK in ${TASKS[@]}; do
-    aws ecs stop-task --cluster pha-cluster --task $TASK --no-cli-pager 1> /dev/null
+for TASK in "${TASKS[@]}"; do
+    aws ecs stop-task --cluster $CLUSTER --task $TASK --no-cli-pager 1> /dev/null
 done
 testAvailability $URI

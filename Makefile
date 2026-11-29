@@ -27,6 +27,7 @@ TEST_ENV_PATH := .test.env
 META_ENV_PATH := .meta.env
 CONTAINER     := pha-runtime
 IMAGE_TAG     := $(shell git rev-parse --short HEAD)
+APP_PORT      := 8080
 
 -include $(META_ENV_PATH)
 -include $(ENV_PATH)
@@ -38,7 +39,7 @@ DEPLOY         := $(MAKE) -C $(DEPLOYMENT) \
 				  PROJECT=$(PROJECT) APP=$(APP) IMAGE_TAG=$(IMAGE_TAG) \
 				  REPOSITORY=$(REPOSITORY) REPOSITORY_URI=$(REPOSITORY_URI) \
 				  ENV=$(ENV) ENV_PATH=$(abspath $(ENV_PATH)) \
-				  META_ENV_PATH=$(abspath $(META_ENV_PATH))
+				  META_ENV_PATH=$(abspath $(META_ENV_PATH)) APP_PORT=$(APP_PORT)
 
 SHELL               := /bin/bash
 .SHELLFLAGS         := -eu -o pipefail -c
@@ -72,10 +73,13 @@ push-image: login build-local
 
 # ----- Local --------------------------------------------------------------------------
 build-local:
-	docker buildx build -t $(APP):$(IMAGE_TAG) .
+	docker buildx build -t $(APP):$(IMAGE_TAG) --build-arg APP_PORT=$(APP_PORT) .
+
+build-negative-local:
+	docker buildx build -t $(APP):$(IMAGE_TAG) --build-arg APP_PORT=$(APP_PORT) . 
 
 run-local: build-local
-	docker run --rm -it -p $(PODTATO_PORT):$(PODTATO_PORT) --env-file $(ENV_PATH) --name $(CONTAINER) -d $(APP):$(IMAGE_TAG)
+	docker run --rm -it -p $(APP_PORT):$(APP_PORT) --name $(CONTAINER) -d $(APP):$(IMAGE_TAG)
 
 teardown-local:
 	docker container kill $(CONTAINER)

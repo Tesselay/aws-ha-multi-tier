@@ -191,7 +191,7 @@ deploy-service:
 		--stack-name $(SERVICE_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$(IMAGE_DIGEST) "AvailabilityZones=$$AZs" \
+		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$(IMAGE_DIGEST) "AvailabilityZones=$$AZs" AppPort=$(APP_PORT)\
 		--tags project=$(PROJECT) app=$(APP) env=$(ENV)
 
 deploy-dashboard:
@@ -270,10 +270,11 @@ smoke-test-elb:
 health-test:
 	curl -o /dev/null -s -w "HTTP Return Code: %{http_code}\n" http://$(ELB)/healthz
 
-# acceptance-test:
+acceptance-test:
+	source ./test-reachability.sh $(TARGETGROUP)
 
 availability-test:
-	source ./availability-test.sh "http://$(ELB)" "pha-cluster" "$(TASKS)"
+	source ./test-availability.sh "http://$(ELB)" "pha-cluster" "$(TASKS)"
 
 
 # ----- Signing ------------------------------------------------------------------------
