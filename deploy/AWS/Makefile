@@ -255,29 +255,13 @@ teardown-dashboard:
 
 # ----- Testing ------------------------------------------------------------------------
 test-smoke:
-	$(eval $@_CLUSTER_NAME := $(shell aws cloudformation describe-stacks \
-        --stack-name $(CLUSTER_STACK) \
-        --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
-        --output text))
-	source ./test-smoke.sh "$(APP_URI)" "$($@_CLUSTER_NAME)" "$(SERVICE_STACK)"
+	source ./test-smoke.sh "$(APP_URI)" "$(CLUSTER_STACK)" "$(SERVICE_STACK)"
 
 test-acceptance:
-	$(eval $@_TARGET_GROUP := $(shell aws cloudformation describe-stacks \
-        --stack-name $(SERVICE_STACK) \
-        --query "Stacks[0].Outputs[?OutputKey=='ELBTargetGroup'].OutputValue" \
-        --output text))
-	source ./test-reachability.sh $($@_TARGET_GROUP)
+	source ./test-reachability.sh "$(SERVICE_STACK)"
 
 test-availability:
-	$(eval $@_CLUSTER_NAME := $(shell aws cloudformation describe-stacks \
-        --stack-name $(CLUSTER_STACK) \
-        --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
-        --output text))
-	$(eval $@_TASKS := $(shell aws ecs list-tasks \
-		--cluster $($@_CLUSTER_NAME) \
-        --query 'taskArns[]' \
-		--output text --no-cli-pager))
-	source ./test-availability.sh "$(APP_URI)" "$($@_CLUSTER_NAME)" $(shell jq ".FAULT_INJECTION_TOKEN" $(ENV_PATH)) "$($@_TASKS)"
+	source ./test-availability.sh "$(APP_URI)" "$(CLUSTER_STACK)" $(shell jq ".FAULT_INJECTION_TOKEN" $(ENV_PATH))
 
 
 # ----- Signing ------------------------------------------------------------------------

@@ -2,10 +2,8 @@
 set -euo pipefail
 
 declare -r URI="$1"
-declare -r CLUSTER="$2"
+declare -r CLUSTER_STACK="$2"
 declare -r TOKEN="$3"
-declare TASKS="$4"
-read -r -a TASKS <<<"$TASKS"
 
 declare FAILURES=0
 
@@ -27,7 +25,6 @@ function reportFail {
     echo "  FAIL  ${_MESSAGE}"
     (( FAILURES+=1 ))
 }
-
 
 function verifyURI {
     declare -r _URI="$1"
@@ -69,12 +66,25 @@ function testConnection {
     fi
 }
 
+# ----- Verify Connectivity ------------------------------------------------------------
 echo "== Testing application on ${URI}."
 
 if ! verifyURI "$URI"; then
     echo "URI \"$URI\" cannot be reached."
 	exit 1
 fi
+
+# ----- Fault Injection ----------------------------------------------------------------
+declare CLUSTER_NAME
+CLUSTER_NAME=$(aws cloudformation describe-stacks \
+        --stack-name "$CLUSTER_STACK" \
+        --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
+        --output text)
+declare -a TASKS
+read -r -a TASKS <<<"$(aws ecs list-tasks \
+		--cluster "$CLUSTER_NAME" \
+        --query 'taskArns[]' \
+		--output text --no-cli-pager)"
 
 echo "== Testing application via fault injection on tasks ${TASKS[*]}."
 
@@ -90,22 +100,24 @@ echo
 curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=all"
 testConnection "$URI" 
 
+# ----- ECS Takedown -------------------------------------------------------------------
 read -r -a TASKS <<<"$(aws ecs list-tasks --cluster pha-cluster --query 'taskArns[]' --output text --no-cli-pager)"
 
 echo "== Testing application availability by tearing down ECS tasks."
 
 echo "Testing availability after stopping all tasks in one AZ (${TASKS[0]})..."
-aws ecs stop-task --cluster "$CLUSTER" --task "${TASKS[0]}" --no-cli-pager 1> /dev/null
+aws ecs stop-task --cluster "$CLUSTER_NAME" --task "${TASKS[0]}" --no-cli-pager 1> /dev/null
 testConnection "$URI"
 
 read -r -a TASKS <<<"$(aws ecs list-tasks --cluster pha-cluster --query 'taskArns[]' --output text --no-cli-pager)"
 
 echo "Testing durability after stopping all tasks (${TASKS[*]})..."
 for TASK in "${TASKS[@]}"; do
-    aws ecs stop-task --cluster $CLUSTER --task $TASK --no-cli-pager 1> /dev/null
+    aws ecs stop-task --cluster "$CLUSTER_NAME" --task $TASK --no-cli-pager 1> /dev/null
 done
 testConnection "$URI"
 
+# ----- Results ------------------------------------------------------------------------
 echo
 if (( FAILURES == 0 )); then
     echo "RESULT: no failures"

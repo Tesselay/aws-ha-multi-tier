@@ -6,7 +6,12 @@ if (( $# != 1 )); then
     exit 2
 fi
 
-declare -r TARGETGROUP="$1"
+declare -r SERVICE_STACK="$1"
+declare TARGET_GROUP
+TARGET_GROUP=$(aws cloudformation describe-stacks \
+        --stack-name "$SERVICE_STACK" \
+        --query "Stacks[0].Outputs[?OutputKey=='ELBTargetGroup'].OutputValue" \
+        --output text)
 
 declare FAILURES=0
 
@@ -65,19 +70,19 @@ function getCallerIdentity {
 
 # Prints "<target type> <vpc id> <port>".
 function getTargetGroupInfo {
-    declare -r _TARGETGROUP="$1"
+    declare -r _TARGET_GROUP="$1"
 
     aws elbv2 describe-target-groups \
-        --target-group-arns "$_TARGETGROUP" \
+        --target-group-arns "$_TARGET_GROUP" \
         --query 'TargetGroups[0].[TargetType,VpcId,Port]' \
         --output text
 }
 
 function getLoadBalancerArns {
-    declare -r _TARGETGROUP="$1"
+    declare -r _TARGET_GROUP="$1"
 
     aws elbv2 describe-target-groups \
-        --target-group-arns "$_TARGETGROUP" \
+        --target-group-arns "$_TARGET_GROUP" \
         --query 'TargetGroups[0].LoadBalancerArns[]' \
         --output text
 }
@@ -93,19 +98,19 @@ function getLoadBalancerSecurityGroups {
 
 # With target type ip, each target ID is the IP of a task's network interface.
 function getTargetIps {
-    declare -r _TARGETGROUP="$1"
+    declare -r _TARGET_GROUP="$1"
 
     aws elbv2 describe-target-health \
-        --target-group-arn "$_TARGETGROUP" \
+        --target-group-arn "$_TARGET_GROUP" \
         --query 'TargetHealthDescriptions[].Target.Id' \
         --output text
 }
 
 function printTargetHealth {
-    declare -r _TARGETGROUP="$1"
+    declare -r _TARGET_GROUP="$1"
 
     aws elbv2 describe-target-health \
-        --target-group-arn "$_TARGETGROUP" \
+        --target-group-arn "$_TARGET_GROUP" \
         --query 'TargetHealthDescriptions[].{Target:Target.Id,Port:Target.Port,State:TargetHealth.State}' \
         --output table \
         --no-cli-pager
@@ -311,20 +316,20 @@ declare TARGET_GROUP_INFO
 declare TARGET_TYPE
 declare VPC_ID
 declare APP_PORT
-TARGET_GROUP_INFO=$(getTargetGroupInfo "$TARGETGROUP")
+TARGET_GROUP_INFO=$(getTargetGroupInfo "$TARGET_GROUP")
 read -r TARGET_TYPE VPC_ID APP_PORT <<< "$TARGET_GROUP_INFO"
 
 if [[ $TARGET_TYPE != "ip" ]]; then
-    echo "Target group ${TARGETGROUP} has target type \"${TARGET_TYPE}\", this script expects \"ip\"."
+    echo "Target group ${TARGET_GROUP} has target type \"${TARGET_TYPE}\", this script expects \"ip\"."
     exit 2
 fi
 
 declare -ra PORTS=( 22 80 443 "$APP_PORT" )
 
 declare LOAD_BALANCER_ARNS
-LOAD_BALANCER_ARNS=$(getLoadBalancerArns "$TARGETGROUP")
+LOAD_BALANCER_ARNS=$(getLoadBalancerArns "$TARGET_GROUP")
 if [ -z "$LOAD_BALANCER_ARNS" ]; then
-    echo "Target group ${TARGETGROUP} is not attached to a load balancer."
+    echo "Target group ${TARGET_GROUP} is not attached to a load balancer."
     exit 2
 fi
 
@@ -342,12 +347,12 @@ done
 echo
 echo "== Target group: type ${TARGET_TYPE}, port ${APP_PORT}, ${VPC_ID}"
 echo "   Load balancer security group(s): ${LOAD_BALANCER_SECURITY_GROUP_IDS[*]}"
-printTargetHealth "$TARGETGROUP"
+printTargetHealth "$TARGET_GROUP"
 
 declare TARGET_IDS
-TARGET_IDS=$(getTargetIps "$TARGETGROUP")
+TARGET_IDS=$(getTargetIps "$TARGET_GROUP")
 if [ -z "$TARGET_IDS" ]; then
-    echo "No registered targets in ${TARGETGROUP}"
+    echo "No registered targets in ${TARGET_GROUP}"
     exit 2
 fi
 declare -ra TASK_IPS=( $TARGET_IDS )
@@ -389,7 +394,7 @@ for TASK_IP in "${TASK_IPS[@]}"; do
 done
 
 if (( ${#HOST_IDS[@]} == 0 )); then
-    echo "Found no hosts for the targets in ${TARGETGROUP}"
+    echo "Found no hosts for the targets in ${TARGET_GROUP}"
     exit 2
 fi
 
