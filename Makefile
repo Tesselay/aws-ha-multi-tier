@@ -1,19 +1,21 @@
 # practice-pha infrastructure: entry Makefile that governs infrastructure deployment.
 # Actual deployment is offloaded to sub-Makefiles called from here.
 #
+#   make                       Print this message
 #   make all                   Initialize baseline, build infrastructure, deploy application
 #   make init				   Establish baseline for infrastructure and/or application
 #   make infrastructure        Build infrastructure that the application runs on
-#   make release               Pushes application updates to prod
+#   make release               Pushes application updates
 #   make login                 Authenticate platform with Docker if applicable
 #   make secrets               Pass secrets to platform if applicable
 #   make sign                  Sign image using cosign in registry
 #   make verify                Verify image using cosign in registry
 #   make push                  Workflow: Build, push and sign image
+#   make test                  Workflow: See deployment method Makefile
 #   make local                 Workflow: Build image, run and teardown container
-# 							       (test basic functioning)
-#   make test                  Workflow: Build image, run container, run smoke-test and
+# 	make local-test            Workflow: Build image, run container, run test-smoke and
 #                                  teardown container
+#   
 #
 # Needs docker, cosign and a configured deployment method
 
@@ -47,55 +49,51 @@ SHELL               := /bin/bash
 
 
 # ----- Phony Targets ------------------------------------------------------------------
-.PHONY: all init infrastructure login secrets verify teardown-stack teardown-all \
-		push push-image sign release \
-		test smoke-test acceptance-test availability-test \
-		local build-local run-local teardown-local \
-		local-test local-build-test local-run-test local-smoke-test local-teardown-test
+.PHONY: help all init infrastructure release teardown-all teardown-stack \
+		login push push-image sign verify secrets \
+		test test-smoke test-acceptance test-availability \
+		local local-build local-run-container local-teardown-container \
+		local-test local-test-build local-test-run local-test-smoke local-test-teardown
 
 all: init login push-image sign verify infrastructure release
 push: push-image sign
-local: build-local run-local teardown-local
-local-test: local-build-test local-run-test local-smoke-test local-teardown-test
+local: local-build local-run-container local-teardown-container
+local-test: local-test-build local-test-run local-test-smoke local-test-teardown
 
 help:
 	@sed -n '1,/^$$/s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
 
 
-# ----- Recipes ------------------------------------------------------------------------
-init infrastructure release login secrets sign verify $(META_ENV_PATH) test teardown-stack teardown-all smoke-test acceptance-test availability-test:
+# ----- Deployment ---------------------------------------------------------------------
+init infrastructure release login secrets sign verify $(META_ENV_PATH) test teardown-stack teardown-all test-smoke test-acceptance test-availability:
 	$(DEPLOY) $@
 
-push-image: login build-local
+push-image: login local-build
 	docker tag $(APP):$(IMAGE_TAG) $(REPOSITORY_URI):$(IMAGE_TAG)
 	docker push $(REPOSITORY_URI):$(IMAGE_TAG)
 
 
 # ----- Local --------------------------------------------------------------------------
-build-local:
+local-build:
 	docker buildx build -t $(APP):$(IMAGE_TAG) --build-arg APP_PORT=$(APP_PORT) .
 
-build-negative-local:
-	docker buildx build -t $(APP):$(IMAGE_TAG) --build-arg APP_PORT=$(APP_PORT) . 
-
-run-local: build-local
+local-run-container: local-build
 	docker run --rm -it -p $(APP_PORT):$(APP_PORT) --name $(CONTAINER) -d $(APP):$(IMAGE_TAG)
 
-teardown-local:
+local-teardown-container:
 	docker container kill $(CONTAINER)
 
 
-# ----- Test ---------------------------------------------------------------------------
-# Ideally would set `ENV=test` and re-process file
-local-build-test:
+# ----- Local Test ---------------------------------------------------------------------
+local-test-build:
 	docker buildx build -t $(APP):test .
 
-local-run-test: build-test
+local-test-run: build-test
 	docker run --rm -it --env-file $(TEST_ENV_PATH) -p 8090:8090 --name $(CONTAINER)-test -d $(APP):test
 
-local-smoke-test: run-test
+local-test-smoke: run-test
 	curl -s -w "%{http_code}\n" http://127.0.0.1:8090/readyz
 	curl -s -w "%{http_code}\n" http://127.0.0.1:8090/healthz
 
-local-teardown-test:
+local-test-teardown:
 	docker container kill $(CONTAINER)-test
