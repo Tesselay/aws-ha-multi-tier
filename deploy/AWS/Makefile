@@ -5,16 +5,22 @@
 #
 # Stacks are deployed in order. Each imports only from stacks to its left, so tear down from right to left. 
 #
-#   make init				   Sets up ECR registry, notifications via SNS and puts 	
-#                                  secrets into Secrets Manager
-#   make infrastructure		   Sets up networking and ECS cluster
-#   make release               Deploys ECS tasks and dashboard - application updates #									take this path
-#   make secrets        	   Pushes secrets into Secrets Manager
-#   make sign				   Signs image in ECR registry
-#   make verify				   Verifies image in ECR registry
-#   make $(META_ENV_PATH)      Exports key data of stacks
-#   make $(COSIGN_PUB)         Exports public key locally
-#   make deploy-*			   Deploy different stacks
+#   make init					Sets up ECR registry, notifications via SNS and puts 	
+#									secrets into Secrets Manager
+#   make infrastructure			Sets up networking and ECS cluster
+#   make release               	Deploys ECS tasks and dashboard - application updates
+#									take this path
+#   make secrets        	   	Pushes secrets into Secrets Manager
+#   make sign				   	Signs image in ECR registry
+#   make verify				   	Verifies image in ECR registry
+#   make test				   	Workflow: Run smoke tests, acceptance tests and #							  		availability test
+#   make test-smoke				Workflow: Run smoke tests
+#   make test-acceptance		Workflow: Run acceptance (network configuration) tests
+#   make test-availability		Workflow: Run HA tests
+#   make $(META_ENV_PATH)      	Exports key data of stacks
+#   make $(COSIGN_PUB)         	Exports public key locally
+#   make deploy-*			   	Deploy different stacks
+#
 #
 # Needs AWS CLI v2, jq and cosign.
 
