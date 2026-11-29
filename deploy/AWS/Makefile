@@ -3,21 +3,18 @@
 # requires some env variables that are provided automatically when invoking via the
 # root Makefile.
 #
-# Stacks in deploy order. Each imports only from stacks to its left, so tear down from
-# right to left:  registry  secrets  network  ingress  cluster  service
+# Stacks are deployed in order. Each imports only from stacks to its left, so tear down from right to left. 
 #
-#   make deploy-registry
-#   make deploy-secrets
-#   make secrets        	   pushes .$(ENV).env into Secrets Manager
-#   make deploy-network
-#   make deploy-ingress
-#   make deploy-cluster        host changes: newer ECS AMI, instance type
-#   make deploy-service        a release: new image digest
-#   make $(COSIGN_PUB)         Exports public key locally
-#   make sign
-#   make verify
+#   make init				   Sets up ECR registry, notifications via SNS and puts 	
+#                                  secrets into Secrets Manager
+#   make infrastructure		   Sets up networking and ECS cluster
+#   make release               Deploys ECS tasks and dashboard - application updates #									take this path
+#   make secrets        	   Pushes secrets into Secrets Manager
+#   make sign				   Signs image in ECR registry
+#   make verify				   Verifies image in ECR registry
 #   make $(META_ENV_PATH)      Exports key data of stacks
-#   make release               Pushes application updates to prod
+#   make $(COSIGN_PUB)         Exports public key locally
+#   make deploy-*			   Deploy different stacks
 #
 # Needs AWS CLI v2, jq and cosign.
 
@@ -28,6 +25,7 @@ AWS_PROFILE_IAM     := practice-pha-admin
 
 export AWS_PROFILE
 
+# Stacks are split by scope and deployment stage
 REGISTRY_CF         := cf-registry.yaml
 REGISTRY_STACK      := $(PROJECT)-registry
 
@@ -51,8 +49,8 @@ CLUSTER_STACK       := $(PROJECT)-cluster
 SERVICE_CF          := cf-service.yaml
 SERVICE_STACK       := $(PROJECT)-$(APP)-$(ENV)-service
 
-MONITORING_CF       := cf-monitoring.yaml
-MONITORING_STACK    := $(PROJECT)-monitoring
+DASHBOARD_CF        := cf-dashboard.yaml
+DASHBOARD_STACK     := $(PROJECT)-dashboard
 
 COSIGN_PUB          := cosign.pub
 COSIGN_KEY          := awskms:///alias/$(PROJECT)-cosign
@@ -62,16 +60,10 @@ COSIGN_KEY          := awskms:///alias/$(PROJECT)-cosign
 REPOSITORY          := prod/$(APP)
 REPOSITORY_URI      := $(RegistryUri)/$(REPOSITORY)
 
-IMAGE_DIGEST        ?= $(shell aws ecr describe-images \
-                            --repository-name $(REPOSITORY) \
-                            --image-ids imageTag=$(IMAGE_TAG) \
-                            --query "imageDetails[0].imageDigest" --output text)
-TARGETGROUP         ?= $(shell aws cloudformation describe-stacks \
-                            --stack-name $(SERVICE_STACK) \
-                            --query "Stacks[0].Outputs[?OutputKey=='ELBTargetGroup'].OutputValue" \
-                            --output text)
-TASKS               ?= $(shell aws ecs list-tasks --cluster pha-cluster \
-                            --query 'taskArns[]' --output text --no-cli-pager)
+APP_URI             ?= http://$(shell aws cloudformation describe-stacks \
+        					--stack-name $(INGRESS_STACK) \
+        					--query "Stacks[0].Outputs[?OutputKey=='LoadBalancerDNSName'].OutputValue" \
+        					--output text)
 ELB                 ?= $(shell aws cloudformation describe-stacks \
                             --stack-name $(INGRESS_STACK) \
                             --query "Stacks[0].Outputs[?OutputKey=='LoadBalancerDNSName'].OutputValue" \
@@ -85,7 +77,7 @@ SHELL               := /bin/bash
 # ----- Phony Targets ------------------------------------------------------------------
 .PHONY: help init read login sign verify secrets \
 		deploy-secrets deploy-registry deploy-alerts deploy-network deploy-ingress deploy-cluster deploy-service deploy-dashboard \
-		test smoke-test smoke-test-target-group smoke-test-cluster smoke-test-elb availability-test \
+		test test-smoke test-acceptance test-availability \
 		teardown-all teardown-infrastructure teardown-app \
 		teardown-service teardown-cluster teardown-ingress teardown-registry teardown-network teardown-secrets teardown-alerts
 
@@ -93,8 +85,7 @@ init: deploy-registry deploy-secrets secrets $(META_ENV_PATH) deploy-alerts
 infrastructure: deploy-network deploy-ingress deploy-cluster 
 release: deploy-service deploy-dashboard
 
-test: smoke-test acceptance-test availability-test
-smoke-test: smoke-test-target-group smoke-test-cluster smoke-test-elb health-test
+test: test-smoke test-acceptance test-availability
 
 teardown-app: teardown-service 
 teardown-infrastructure: teardown-cluster teardown-ingress teardown-network
@@ -185,19 +176,27 @@ deploy-cluster:
 		--tags project=$(PROJECT)
 
 deploy-service:
-	@AZs="$$(aws cloudformation list-exports --output text --query "Exports[?Name=='$(NETWORK_STACK)-AvailabilityZones'].Value")"; \
+	$(eval $@_AZs := $(shell aws cloudformation list-exports \
+		--query "Exports[?Name=='$(NETWORK_STACK)-AvailabilityZones'].Value" \
+		--output text))
+	$(eval $@_IMAGE_DIGEST := $(shell aws ecr describe-images \
+        --repository-name $(REPOSITORY) --image-ids imageTag=$(IMAGE_TAG) \
+        --query "imageDetails[0].imageDigest" \
+		--output text))
+	@echo AZs: $($@_AZs)
+	@echo IMAGE_DIGEST: 
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
 		--template-file $(SERVICE_CF) \
 		--stack-name $(SERVICE_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$(IMAGE_DIGEST) "AvailabilityZones=$$AZs" AppPort=$(APP_PORT)\
+		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$($@_IMAGE_DIGEST) AvailabilityZones=$($@_AZs) AppPort=$(APP_PORT) \
 		--tags project=$(PROJECT) app=$(APP) env=$(ENV)
 
 deploy-dashboard:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
-		--template-file $(MONITORING_CF) \
-		--stack-name $(MONITORING_STACK) \
+		--template-file $(DASHBOARD_CF) \
+		--stack-name $(DASHBOARD_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
 		--parameter-overrides ProjectName=$(PROJECT) IngressStackName=$(INGRESS_STACK) ServiceStackName=$(SERVICE_STACK) ClusterStackName=$(CLUSTER_STACK) \
@@ -249,32 +248,36 @@ teardown-ingress:
 
 teardown-dashboard:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation delete-stack \
-		--stack-name $(MONITORING_STACK)
+		--stack-name $(DASHBOARD_STACK )
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation wait stack-delete-complete \
-		--stack-name $(MONITORING_STACK)
+		--stack-name $(DASHBOARD_STACK )
 
 
 # ----- Testing ------------------------------------------------------------------------
-smoke-test-target-group:
-	aws elbv2 describe-target-health --target-group-arn "$(TARGETGROUP)" \
-        --query 'TargetHealthDescriptions[].[Target.Id,TargetHealth.State]' --output table
+test-smoke:
+	$(eval $@_CLUSTER_NAME := $(shell aws cloudformation describe-stacks \
+        --stack-name $(CLUSTER_STACK) \
+        --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
+        --output text))
+	source ./test-smoke.sh "$(APP_URI)" "$($@_CLUSTER_NAME)" "$(SERVICE_STACK)"
 
-smoke-test-cluster:
-	aws ecs describe-tasks --cluster pha-cluster \
-        --tasks $(TASKS) \
-        --query 'tasks[].[availabilityZone,lastStatus]' --output table
+test-acceptance:
+	$(eval $@_TARGET_GROUP := $(shell aws cloudformation describe-stacks \
+        --stack-name $(SERVICE_STACK) \
+        --query "Stacks[0].Outputs[?OutputKey=='ELBTargetGroup'].OutputValue" \
+        --output text))
+	source ./test-reachability.sh $($@_TARGET_GROUP)
 
-smoke-test-elb:
-	curl -o /dev/null -s -w "HTTP Return Code: %{http_code}\n" http://$(ELB)/
-
-health-test:
-	curl -o /dev/null -s -w "HTTP Return Code: %{http_code}\n" http://$(ELB)/healthz
-
-acceptance-test:
-	source ./test-reachability.sh $(TARGETGROUP)
-
-availability-test:
-	source ./test-availability.sh "http://$(ELB)" "pha-cluster" $(shell jq ".FAULT_INJECTION_TOKEN" $(ENV_PATH)) "$(TASKS)"
+test-availability:
+	$(eval $@_CLUSTER_NAME := $(shell aws cloudformation describe-stacks \
+        --stack-name $(CLUSTER_STACK) \
+        --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
+        --output text))
+	$(eval $@_TASKS := $(shell aws ecs list-tasks \
+		--cluster $($@_CLUSTER_NAME) \
+        --query 'taskArns[]' \
+		--output text --no-cli-pager))
+	source ./test-availability.sh "$(APP_URI)" "$($@_CLUSTER_NAME)" $(shell jq ".FAULT_INJECTION_TOKEN" $(ENV_PATH)) "$($@_TASKS)"
 
 
 # ----- Signing ------------------------------------------------------------------------
