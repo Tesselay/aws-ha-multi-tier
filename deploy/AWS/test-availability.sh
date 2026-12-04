@@ -113,7 +113,7 @@ read -r -a TASKS <<<"$(aws ecs list-tasks --cluster pha-cluster --query 'taskArn
 
 echo "Testing durability after stopping all tasks (${TASKS[*]})..."
 for TASK in "${TASKS[@]}"; do
-    aws ecs stop-task --cluster "$CLUSTER_NAME" --task $TASK --no-cli-pager 1> /dev/null
+    aws ecs stop-task --cluster "$CLUSTER_NAME" --task "$TASK" --no-cli-pager 1> /dev/null
 done
 testConnection "$URI"
 

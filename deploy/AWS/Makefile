@@ -254,9 +254,9 @@ teardown-ingress:
 
 teardown-dashboard:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation delete-stack \
-		--stack-name $(DASHBOARD_STACK )
+		--stack-name $(DASHBOARD_STACK)
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation wait stack-delete-complete \
-		--stack-name $(DASHBOARD_STACK )
+		--stack-name $(DASHBOARD_STACK)
 
 
 # ----- Testing ------------------------------------------------------------------------
