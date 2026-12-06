@@ -25,6 +25,7 @@
 # Needs AWS CLI v2, jq and cosign.
 
 # ----- Configuration ------------------------------------------------------------------
+# --- AWS
 AWS_CLI_PATH        := .aws/
 AWS_PROFILE         := practice-pha-admin
 AWS_PROFILE_IAM     := practice-pha-admin
@@ -63,8 +64,15 @@ COSIGN_KEY          := awskms:///alias/$(PROJECT)-cosign
 
 -include $(META_ENV_PATH)
 
-REPOSITORY          := prod/$(APP)
-REPOSITORY_URI      := $(RegistryUri)/$(REPOSITORY)
+# --- App
+ENV					:= dev
+REPOSITORY_NAME     := $(ENV)/$(APP)
+REPOSITORY_URI      := $(RegistryUri)/$(REPOSITORY_NAME)
+IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
+
+APP_NAME			:= 
+APP_ENV				:=
+
 
 APP_URI             ?= http://$(shell aws cloudformation describe-stacks \
         					--stack-name $(INGRESS_STACK) \
@@ -79,8 +87,8 @@ SHELL               := /bin/bash
 .SHELLFLAGS         := -eu -o pipefail -c
 .DELETE_ON_ERROR:
 
-
 # ----- Phony Targets ------------------------------------------------------------------
+.DEFAULT_GOAL       := help
 .PHONY: help init read login sign verify secrets \
 		deploy-secrets deploy-registry deploy-alerts deploy-network deploy-ingress deploy-cluster deploy-service deploy-dashboard \
 		test test-smoke test-acceptance test-availability \
@@ -120,9 +128,30 @@ read:
 	aws cloudformation describe-stacks \
 		--stack-name $(SECRETS_STACK) --query 'Stacks[0].Outputs' --output table
 
+
+# ----- Image --------------------------------------------------------------------------
+push-image: login local-build
+	docker tag $(APP):$(IMAGE_TAG) $(REPOSITORY_URI):$(IMAGE_TAG)
+	docker push $(REPOSITORY_URI):$(IMAGE_TAG)
+
 login: $(META_ENV_PATH)
 	aws ecr get-login-password \
 		| docker login $(RegistryUri) --username AWS --password-stdin 
+
+$(COSIGN_PUB):
+	cosign public-key --key $(COSIGN_KEY) > $@
+
+sign:
+	digest=$$(aws ecr describe-images \
+	    --repository-name $(REPOSITORY_NAME) --image-ids imageTag=$(IMAGE_TAG) \
+		--query 'imageDetails[0].imageDigest' --output text) && \
+	cosign sign --yes --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$digest
+
+verify:
+	digest=$$(aws ecr describe-images \
+	    --repository-name $(REPOSITORY_NAME) --image-ids imageTag=$(IMAGE_TAG) \
+		--query 'imageDetails[0].imageDigest' --output text) && \
+	cosign verify --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$digest
 
 
 # ----- Deploy -------------------------------------------------------------------------
@@ -186,7 +215,7 @@ deploy-service:
 		--query "Exports[?Name=='$(NETWORK_STACK)-AvailabilityZones'].Value" \
 		--output text))
 	$(eval $@_IMAGE_DIGEST := $(shell aws ecr describe-images \
-        --repository-name $(REPOSITORY) --image-ids imageTag=$(IMAGE_TAG) \
+        --repository-name $(REPOSITORY_NAME) --image-ids imageTag=$(IMAGE_TAG) \
         --query "imageDetails[0].imageDigest" \
 		--output text))
 	@echo AZs: $($@_AZs)
@@ -268,20 +297,3 @@ test-acceptance:
 
 test-availability:
 	source ./test-availability.sh "$(APP_URI)" "$(CLUSTER_STACK)" $(shell jq ".FAULT_INJECTION_TOKEN" $(ENV_PATH))
-
-
-# ----- Signing ------------------------------------------------------------------------
-$(COSIGN_PUB):
-	cosign public-key --key $(COSIGN_KEY) > $@
-
-sign:
-	digest=$$(aws ecr describe-images \
-	    --repository-name $(REPOSITORY) --image-ids imageTag=$(IMAGE_TAG) \
-		--query 'imageDetails[0].imageDigest' --output text) && \
-	cosign sign --yes --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$digest
-
-verify:
-	digest=$$(aws ecr describe-images \
-	    --repository-name $(REPOSITORY) --image-ids imageTag=$(IMAGE_TAG) \
-		--query 'imageDetails[0].imageDigest' --output text) && \
-	cosign verify --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$digest
