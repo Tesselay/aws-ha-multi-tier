@@ -25,54 +25,63 @@
 # Needs AWS CLI v2, jq and cosign.
 
 # ----- Configuration ------------------------------------------------------------------
+# --- Init
+APP_NAME			:= example
+APP_ENV_PATH		:= 
+ENV					:= dev
+DATA_PATH           := data/
+
 # --- AWS
 AWS_CLI_PATH        := .aws/
-AWS_PROFILE         := practice-pha-admin
-AWS_PROFILE_IAM     := practice-pha-admin
+AWS_PROFILE         := default
+AWS_PROFILE_IAM     := default
 
 export AWS_PROFILE
 
 # Stacks are split by scope and deployment stage
 REGISTRY_CF         := cf-registry.yaml
-REGISTRY_STACK      := $(PROJECT)-registry
+REGISTRY_STACK      := $(APP_NAME)-registry
+REGISTRY_EXPORT     := export-registry.json
 
 SECRETS_CF          := cf-secrets.yaml
-SECRETS_STACK       := $(PROJECT)-$(APP)-$(ENV)-secrets
-SECRETS_ID          := $(APP)/$(ENV)/env
+SECRETS_STACK       := $(APP_NAME)-$(ENV)-secrets
+SECRETS_EXPORT      := export-secrets.json
+SECRETS_ID          := $(APP_NAME)/$(ENV)/env
 
 ALERTS_CF           := cf-alerts.yaml
-ALERTS_STACK		:= $(PROJECT)-alerts
+ALERTS_STACK		:= $(APP_NAME)-alerts
+ALERTS_EXPORT       := export-alerts.json
 ALERTS_PARAMS       := cf-alerts.params.json
 
 NETWORK_CF          := cf-network.yaml
-NETWORK_STACK       := $(PROJECT)-network
+NETWORK_STACK       := $(APP_NAME)-network
+NETWORK_EXPORT      := export-network.json
 
 INGRESS_CF          := cf-ingress.yaml
-INGRESS_STACK       := $(PROJECT)-ingress
+INGRESS_STACK       := $(APP_NAME)-ingress
+INGRESS_EXPORT      := export-ingress.json
 
 CLUSTER_CF          := cf-cluster.yaml
-CLUSTER_STACK       := $(PROJECT)-cluster
+CLUSTER_STACK       := $(APP_NAME)-cluster
+CLUSTER_EXPORT      := export-cluster.json
 
 SERVICE_CF          := cf-service.yaml
-SERVICE_STACK       := $(PROJECT)-$(APP)-$(ENV)-service
+SERVICE_STACK       := $(APP_NAME)-$(ENV)-service
+SERVICE_EXPORT      := export-service.json
 
 DASHBOARD_CF        := cf-dashboard.yaml
-DASHBOARD_STACK     := $(PROJECT)-dashboard
-
-COSIGN_PUB          := cosign.pub
-COSIGN_KEY          := awskms:///alias/$(PROJECT)-cosign
+DASHBOARD_STACK     := $(APP_NAME)-dashboard
+DASHBOARD_EXPORT    := export-dashboard.json
 
 -include $(META_ENV_PATH)
 
 # --- App
-ENV					:= dev
-REPOSITORY_NAME     := $(ENV)/$(APP)
+REPOSITORY_NAME     := $(ENV)/$(APP_NAME)
 REPOSITORY_URI      := $(RegistryUri)/$(REPOSITORY_NAME)
 IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
 
-APP_NAME			:= 
-APP_ENV				:=
-
+COSIGN_PUB          := cosign.pub
+COSIGN_KEY          := awskms:///alias/$(PROJECT)-cosign
 
 APP_URI             ?= http://$(shell aws cloudformation describe-stacks \
         					--stack-name $(INGRESS_STACK) \
@@ -86,10 +95,16 @@ ELB                 ?= $(shell aws cloudformation describe-stacks \
 SHELL               := /bin/bash
 .SHELLFLAGS         := -eu -o pipefail -c
 .DELETE_ON_ERROR:
+.FORCE:
+
+# --- Helper
+upper 	   = $(shell echo '$(1)' | tr a-z A-Z)
+stack_name = $(or $($(call upper,$(1))_STACK),$(error No $(call upper,$(1))_STACK variable export for export-$(1).json))
 
 # ----- Phony Targets ------------------------------------------------------------------
 .DEFAULT_GOAL       := help
-.PHONY: help init read login sign verify secrets \
+.PHONY: help init read secrets \
+		docker-push docker-login sign verify \
 		deploy-secrets deploy-registry deploy-alerts deploy-network deploy-ingress deploy-cluster deploy-service deploy-dashboard \
 		test test-smoke test-acceptance test-availability \
 		teardown-all teardown-infrastructure teardown-app \
@@ -116,25 +131,19 @@ secrets: $(ENV_PATH)
 		> /dev/null
 	@echo "Updated $(SECRETS_ID) from $<"
 
-$(META_ENV_PATH):
+export-%.json: .FORCE
 	aws cloudformation describe-stacks \
-	    --stack-name $(REGISTRY_STACK) \
+	    --stack-name --stack-name $(call stack_name,$*) \
 		--query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' \
-		--output text | tr '\t' '=' > $@
-
-read:
-	aws cloudformation describe-stacks \
-		--stack-name $(REGISTRY_STACK) --query 'Stacks[0].Outputs' --output table
-	aws cloudformation describe-stacks \
-		--stack-name $(SECRETS_STACK) --query 'Stacks[0].Outputs' --output table
+		--output json | jq 'map({(.OutputKey): .OutputValue}) | add' > $(DATA_PATH)$@
 
 
 # ----- Image --------------------------------------------------------------------------
-push-image: login local-build
+docker-push: docker-login 
 	docker tag $(APP):$(IMAGE_TAG) $(REPOSITORY_URI):$(IMAGE_TAG)
 	docker push $(REPOSITORY_URI):$(IMAGE_TAG)
 
-login: $(META_ENV_PATH)
+docker-login: $(META_ENV_PATH)
 	aws ecr get-login-password \
 		| docker login $(RegistryUri) --username AWS --password-stdin 
 

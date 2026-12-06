@@ -1,4 +1,11 @@
-## Decisions
+## Architecture Decisions
+
+### Code
+
+Every CloudFormation stack has an export set per variable. This requires a separate export variable for every stack but since the number of stacks is rather low and won't change often, this is the easiest path to provide an interface for the stack's export via/for the Makefile. Alternatively I could use the AWS CLI ad-hoc wherever
+an export is required but this isn't great for reusable data and additionally would pass this issue on to anyone importing the repository. A separate, generalized interface is overengineering for a problem that is already solved. A simple export thus provides the simplest implementation while providing most of the data needed to interact with the stack.
+
+### Infrastructure
 
 ### Deployment CI/CD
 
