@@ -306,4 +306,4 @@ test-acceptance:
 
 test-availability: $(INGRESS_EXPORT)
 	APP_URI=$$(jq -er .LoadBalancerDNSName $<) && \
-	source ./test-availability.sh "$(APP_URI)" "$(CLUSTER_STACK)" $(shell jq ".FAULT_INJECTION_TOKEN" $(ENV_PATH))
+	source ./test-availability.sh "$(APP_URI)" "$(CLUSTER_STACK)" $(shell jq ".FAULT_INJECTION_TOKEN" $(APP_SECRETS_PATH))

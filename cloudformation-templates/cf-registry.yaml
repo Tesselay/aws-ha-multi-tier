@@ -161,7 +161,7 @@ Resources:
     Type: AWS::ECR::RepositoryCreationTemplate
     Metadata:
       com.aws.cloudformation.Context:
-        why: Image immutability for integrity. Expire older images for storage saving. Should be applied for pull-through caching and 
+        why: Image immutability for integrity. Expire older images for storage saving.
     Properties:
       Prefix: /
       Description: For all repositories created by pull-through cache, create
