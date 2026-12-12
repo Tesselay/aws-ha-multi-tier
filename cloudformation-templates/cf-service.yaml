@@ -1,8 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  example service stack for one app: the task security group and its rules to and
-  from the ALB, the target group and listener rule, the task definition and the ECS
-  service. A release (new image digest) touches only this stack.
+  The task security group and its rules to and from the ALB, the target group and 
+  listener rule, the task definition and the ECS service. A release (new image digest) touches only this stack.
 
 Parameters:
   ProjectName:

@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  example cluster stack: the ECS cluster, its capacity provider and the EC2
-  container instances (Auto Scaling group, launch template, host role and security
-  group). Deploy it for host changes; releases only touch the service stack.
+  The ECS cluster, its capacity provider and the EC2 container instances (Auto Scaling 
+  group, launch template, host role and security group). Deploy for host changes; 
+  Releases only touch the service stack.
 
 Parameters:
   ProjectName:
