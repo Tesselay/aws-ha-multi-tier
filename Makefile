@@ -79,23 +79,16 @@ IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
 
 COSIGN_PUB          := cosign.pub
 
-APP_URI             ?= http://$(shell aws cloudformation describe-stacks \
-        					--stack-name $(INGRESS_STACK) \
-        					--query "Stacks[0].Outputs[?OutputKey=='LoadBalancerDNSName'].OutputValue" \
-        					--output text)
-ELB                 ?= $(shell aws cloudformation describe-stacks \
-                            --stack-name $(INGRESS_STACK) \
-                            --query "Stacks[0].Outputs[?OutputKey=='LoadBalancerDNSName'].OutputValue" \
-                            --output text)
+# --- Helper
+upper 	   = $(shell echo '$(1)' | tr a-z A-Z)
+stack_name = $(or $($(call upper,$(1))_STACK),$(error No $(call upper,$(1))_STACK variable export for export-$(1).json))
 
+# --- Make Configuration
 SHELL               := /bin/bash
 .SHELLFLAGS         := -eu -o pipefail -c
 .DELETE_ON_ERROR:
 .FORCE:
 
-# --- Helper
-upper 	   = $(shell echo '$(1)' | tr a-z A-Z)
-stack_name = $(or $($(call upper,$(1))_STACK),$(error No $(call upper,$(1))_STACK variable export for export-$(1).json))
 
 # ----- Phony Targets ------------------------------------------------------------------
 .DEFAULT_GOAL       := help
@@ -116,22 +109,22 @@ teardown-app: teardown-service
 teardown-infrastructure: teardown-cluster teardown-ingress teardown-network
 teardown-all: teardown-dashboard teardown-app teardown-infrastructure teardown-alerts teardown-registry teardown-secrets
 
-help:
-	@sed -n '1,/^$$/s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
-
 
 # ----- Recipes ------------------------------------------------------------------------
-secrets: $(ENV_PATH)
-	aws secretsmanager put-secret-value \
-	    --secret-id $(SECRETS_ID) --secret-string file://$< \
-		> /dev/null
-	@echo "Updated $(SECRETS_ID) from $<"
+help:
+	@sed -n '1,/^$$/s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
 
 export-%.json: .FORCE
 	aws cloudformation describe-stacks \
 	    --stack-name --stack-name $(call stack_name,$*) \
 		--query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' \
 		--output json | jq 'map({(.OutputKey): .OutputValue}) | add' > $(DATA_PATH)$@
+
+secrets: $(ENV_PATH)
+	aws secretsmanager put-secret-value \
+	    --secret-id $(SECRETS_ID) --secret-string file://$< \
+		> /dev/null
+	@echo "Updated $(SECRETS_ID) from $<"
 
 
 # ----- Image --------------------------------------------------------------------------
@@ -222,22 +215,18 @@ deploy-cluster:
 		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) AlertsStackName=$(ALERTS_STACK) \
 		--tags project=$(PROJECT)
 
-deploy-service:
-	$(eval $@_AZs := $(shell aws cloudformation list-exports \
-		--query "Exports[?Name=='$(NETWORK_STACK)-AvailabilityZones'].Value" \
-		--output text))
+deploy-service:	export-network.json
 	$(eval $@_IMAGE_DIGEST := $(shell aws ecr describe-images \
         --repository-name $(REPOSITORY_NAME) --image-ids imageTag=$(IMAGE_TAG) \
         --query "imageDetails[0].imageDigest" \
 		--output text))
-	@echo AZs: $($@_AZs)
-	@echo IMAGE_DIGEST: 
+	AZs=$$(jq -er .AvailabilityZones $<) && \
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
 		--template-file $(SERVICE_CF) \
 		--stack-name $(SERVICE_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$($@_IMAGE_DIGEST) AvailabilityZones=$($@_AZs) AppPort=$(APP_PORT) \
+		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$($@_IMAGE_DIGEST) AvailabilityZones=$(AZs) AppPort=$(APP_PORT) \
 		--tags project=$(PROJECT) app=$(APP) env=$(ENV)
 
 deploy-dashboard:
@@ -301,11 +290,13 @@ teardown-dashboard:
 
 
 # ----- Testing ------------------------------------------------------------------------
-test-smoke:
+test-smoke: export-ingress.json
+	APP_URI=$$(jq -er .LoadBalancerDNSName $<) && \
 	source ./test-smoke.sh "$(APP_URI)" "$(CLUSTER_STACK)" "$(SERVICE_STACK)"
 
 test-acceptance:
 	source ./test-reachability.sh "$(SERVICE_STACK)"
 
-test-availability:
+test-availability:	export-ingress.json
+	APP_URI=$$(jq -er .LoadBalancerDNSName $<) && \
 	source ./test-availability.sh "$(APP_URI)" "$(CLUSTER_STACK)" $(shell jq ".FAULT_INJECTION_TOKEN" $(ENV_PATH))
