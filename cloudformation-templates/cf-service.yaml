@@ -53,19 +53,14 @@ Parameters:
     Description: AZs the service runs in; sourced from network stack
   NetworkStackName:
     Type: String
-    Description: Name of the stack deployed from cf-network.yaml
   IngressStackName:
     Type: String
-    Description: Name of the stack deployed from cf-ingress.yaml
   ClusterStackName:
     Type: String
-    Description: Name of the stack deployed from cf-cluster.yaml
   SecretsStackName:
     Type: String
-    Description: Name of the stack deployed from cf-secrets.yaml
   AlertsStackName:
     Type: String
-    Description: Name of the stack deployed from cf-alerts.yaml
 
 Transform: AWS::LanguageExtensions
 Resources:

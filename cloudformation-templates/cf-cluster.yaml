@@ -26,10 +26,8 @@ Parameters:
       fits one task, t3.small (3) fits two.
   NetworkStackName:
     Type: String
-    Description: Name of the stack deployed from cf-network.yaml
   AlertsStackName:
     Type: String
-    Description: Name of the stack deployed from cf-alerts.yaml
 
 Resources:
   # ----- Cluster and capacity ---------------------------------------------------------

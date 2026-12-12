@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  example ingress stack: the internet-facing ALB, its security group and the HTTP
-  listener. Services attach from their own stacks with a target group, a listener rule
-  and the security group rules they need.
+  The internet-facing ALB, its security group and the HTTP listener. Services attach 
+  from their own stacks with a target group, a listener rule and the security group 
+  rules they need.
 
 Parameters:
   ProjectName:
@@ -12,10 +12,8 @@ Parameters:
     Description: Prefix for the Name tags.
   NetworkStackName:
     Type: String
-    Description: Name of the stack deployed from cf-network.yaml
   AlertsStackName:
     Type: String
-    Description: Name of the stack deployed from cf-alerts.yaml
 
 Resources:
   ElasticLoadBalancer:
