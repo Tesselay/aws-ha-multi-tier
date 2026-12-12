@@ -1,5 +1,2 @@
-deploy/AWS/.aws/
-.*.env
-.*.env.json
-*.params.json
+export/
 .zed/settings.json

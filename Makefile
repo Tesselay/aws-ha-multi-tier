@@ -29,15 +29,17 @@
 # --- Init
 APP_NAME			:= example
 ENV					:= dev
-APP_ENV_PATH		:=
-APP_SECRETS_PATH    :=
-EXPORT_PATH         := export/
 REPOSITORY_NAME     := $(ENV)/$(APP_NAME)
 IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
-COSIGN_PUB          := cosign.pub
+
+DATA_DIR           	:= data
+EXPORT_DIR          := export
+APP_ENV_PATH		:= $(DATA_DIR)/env.$(ENV).json
+APP_SECRETS_PATH    := $(DATA_DIR)/secrets.$(ENV).json
+ALERTS_PARAMS       := $(DATA_DIR)/cf-alerts-params.$(ENV).json
+COSIGN_PUB          := $(EXPORT_DIR)/cosign.pub
 
 # --- AWS
-AWS_CLI_PATH        := .aws/
 AWS_PROFILE         := default
 AWS_PROFILE_IAM     := default
 
@@ -47,36 +49,35 @@ export AWS_PROFILE
 # Exports as own variables so they can be referred more concisely
 REGISTRY_CF         := cf-registry.yaml
 REGISTRY_STACK      := $(APP_NAME)-registry
-REGISTRY_EXPORT     := $(EXPORT_PATH)/registry.json
+REGISTRY_EXPORT     := $(EXPORT_DIR)/registry.json
 
 SECRETS_CF          := cf-secrets.yaml
 SECRETS_STACK       := $(APP_NAME)-$(ENV)-secrets
-SECRETS_EXPORT      := $(EXPORT_PATH)/secrets.json
+SECRETS_EXPORT      := $(EXPORT_DIR)/secrets.json
 
 ALERTS_CF           := cf-alerts.yaml
 ALERTS_STACK		:= $(APP_NAME)-alerts
-ALERTS_PARAMS       := cf-alerts.params.json
-ALERTS_EXPORT       := $(EXPORT_PATH)/alerts.json
+ALERTS_EXPORT       := $(EXPORT_DIR)/alerts.json
 
 NETWORK_CF          := cf-network.yaml
 NETWORK_STACK       := $(APP_NAME)-network
-NETWORK_EXPORT      := $(EXPORT_PATH)/network.json
+NETWORK_EXPORT      := $(EXPORT_DIR)/network.json
 
 INGRESS_CF          := cf-ingress.yaml
 INGRESS_STACK       := $(APP_NAME)-ingress
-INGRESS_EXPORT      := $(EXPORT_PATH)/ingress.json
+INGRESS_EXPORT      := $(EXPORT_DIR)/ingress.json
 
 CLUSTER_CF          := cf-cluster.yaml
 CLUSTER_STACK       := $(APP_NAME)-cluster
-CLUSTER_EXPORT      := $(EXPORT_PATH)/cluster.json
+CLUSTER_EXPORT      := $(EXPORT_DIR)/cluster.json
 
 SERVICE_CF          := cf-service.yaml
 SERVICE_STACK       := $(APP_NAME)-$(ENV)-service
-SERVICE_EXPORT      := $(EXPORT_PATH)/service.json
+SERVICE_EXPORT      := $(EXPORT_DIR)/service.json
 
 DASHBOARD_CF        := cf-dashboard.yaml
 DASHBOARD_STACK     := $(APP_NAME)-dashboard
-DASHBOARD_EXPORT    := $(EXPORT_PATH)/dashboard.json
+DASHBOARD_EXPORT    := $(EXPORT_DIR)/dashboard.json
 
 # --- Helper
 upper 	   = $(shell echo '$(1)' | tr a-z A-Z)
@@ -113,7 +114,7 @@ teardown-all: teardown-dashboard teardown-app teardown-infrastructure teardown-a
 help:
 	@sed -n '1,/^$$/s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
 
-$(EXPORT_PATH)export-%.json: .FORCE
+$(EXPORT_DIR)/export-%.json: .FORCE
 	@mkdir -p $(@D)
 	aws cloudformation describe-stacks \
 	    --stack-name $(call stack_name,$*) \
