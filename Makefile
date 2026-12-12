@@ -101,7 +101,7 @@ stack_name = $(or $($(call upper,$(1))_STACK),$(error No $(call upper,$(1))_STAC
 		teardown-all teardown-infrastructure teardown-app \
 		teardown-service teardown-cluster teardown-ingress teardown-registry teardown-network teardown-secrets teardown-alerts
 
-init: deploy-registry deploy-secrets secrets deploy-alerts 
+init: check-commands deploy-registry deploy-secrets secrets deploy-alerts 
 infrastructure: deploy-network deploy-ingress deploy-cluster 
 release: deploy-service deploy-dashboard
 
@@ -115,6 +115,9 @@ teardown-all: teardown-dashboard teardown-app teardown-infrastructure teardown-a
 # ----- Recipes ------------------------------------------------------------------------
 help:
 	@sed -n '1,/^$$/s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
+
+check-commands:
+	source ./packages.sh
 
 $(EXPORT_DIR)/export-%.json: .FORCE
 	@mkdir -p $(@D)
