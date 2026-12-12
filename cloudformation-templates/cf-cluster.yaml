@@ -1,18 +1,18 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  practice-pha cluster stack: the ECS cluster, its capacity provider and the EC2
+  example cluster stack: the ECS cluster, its capacity provider and the EC2
   container instances (Auto Scaling group, launch template, host role and security
   group). Deploy it for host changes; releases only touch the service stack.
 
 Parameters:
   ProjectName:
     Type: String
-    Default: practice-pha
+    Default: example
     AllowedPattern: "^[a-z0-9-]+$"
     Description: Prefix for resource names.
   ClusterName:
     Type: String
-    Default: pha-cluster
+    Default: example-cluster
     AllowedPattern: "^[a-z0-9-]+$"
   # Re-deploy this stack to move to new versions of the AMI
   ECSAMIID:

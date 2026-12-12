@@ -101,7 +101,7 @@ curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=all"
 testConnection "$URI" 
 
 # ----- ECS Takedown -------------------------------------------------------------------
-read -r -a TASKS <<<"$(aws ecs list-tasks --cluster pha-cluster --query 'taskArns[]' --output text --no-cli-pager)"
+read -r -a TASKS <<<"$(aws ecs list-tasks --cluster "$CLUSTER_NAME" --query 'taskArns[]' --output text --no-cli-pager)"
 
 echo "== Testing application availability by tearing down ECS tasks."
 
@@ -109,7 +109,7 @@ echo "Testing availability after stopping all tasks in one AZ (${TASKS[0]})..."
 aws ecs stop-task --cluster "$CLUSTER_NAME" --task "${TASKS[0]}" --no-cli-pager 1> /dev/null
 testConnection "$URI"
 
-read -r -a TASKS <<<"$(aws ecs list-tasks --cluster pha-cluster --query 'taskArns[]' --output text --no-cli-pager)"
+read -r -a TASKS <<<"$(aws ecs list-tasks --cluster "$CLUSTER_NAME" --query 'taskArns[]' --output text --no-cli-pager)"
 
 echo "Testing durability after stopping all tasks (${TASKS[*]})..."
 for TASK in "${TASKS[@]}"; do

@@ -1,9 +1,7 @@
-# practice-pha infrastructure: a thin wrapper around the CloudFormation stacks and
-# cosign. Requires an AWS login with a configured region. Most is configured here but
-# requires some env variables that are provided automatically when invoking via the
-# root Makefile.
+# Make Infrastructure: a wrapper around the CloudFormation stacks, image repository and 
+# cosign. Requires an AWS login with a configured region. All can be configured here or # overwritten by invoking the Makefile with parameter overrides.
 #
-# Stacks are deployed in order. Each imports only from stacks to its left, so tear down from right to left. 
+# Stacks are deployed in order. Each imports only from stacks to its left, so tear down # from right to left. 
 #
 #   make init					Sets up ECR registry, notifications via SNS and puts 	
 #									secrets into Secrets Manager

@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'practice-pha registry stack: KMS keys for ECR encryption and
+Description: 'example registry stack: KMS keys for ECR encryption and
   cosign signing, registry-wide scan on push, and the repository creation
   template for prod/ repositories. Everything here is long-lived and should
   rarely change.'

@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  practice-pha service stack for one app: the task security group and its rules to and
+  example service stack for one app: the task security group and its rules to and
   from the ALB, the target group and listener rule, the task definition and the ECS
   service. A release (new image digest) touches only this stack.
 
 Parameters:
   ProjectName:
     Type: String
-    Default: practice-pha
+    Default: example
     AllowedPattern: "^[a-z0-9-]+$"
     Description: Prefix for resource names.
   AppPort:
@@ -79,7 +79,7 @@ Resources:
           conf: low
           note: "rationale not documented"
     Properties:
-      GroupDescription: Security group for the network interfaces of the practice project app tasks (awsvpc).
+      GroupDescription: Security group for the network interfaces of the project app tasks (awsvpc).
       SecurityGroupEgress:
         - IpProtocol: tcp
           FromPort: 443

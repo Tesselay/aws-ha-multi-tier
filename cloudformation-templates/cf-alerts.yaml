@@ -5,7 +5,7 @@ Description: >-
 Parameters:
   ProjectName:
     Type: String
-    Default: practice-pha
+    Default: example
     AllowedPattern: "^[a-z0-9-]+$"
     Description: Prefix for resource names.
   AlertEmail:

@@ -1,12 +1,12 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  practice-pha network stack: VPC, public and app subnets in two AZs, internet gateway,
+  Network stack: VPC, public and app subnets in two AZs, internet gateway,
   a NAT gateway per AZ and the route tables. Nothing app-specific lives here: the
   ingress, cluster and service stacks import from it.
 Parameters:
   ProjectName:
     Type: String
-    Default: practice-pha
+    Default: example
     AllowedPattern: "^[a-z0-9-]+$"
     Description: Prefix for the Name tags.
   AZ1:
