@@ -8,7 +8,7 @@ Provides tests for general availablity, high availability and configurations. Mo
 
 Take a look at [https://github.com/Tesselay/aws-ha-multi-tier-example](aws-ha-multi-tier-example) for a simple implementation example.
 
-Do note that a HA setup can be costly; 2 AZs with a NAT Gateway, Auto Scaling Group of at least 2 instances, Load Balancer and alerts with all of it running constantly runs up 100€.
+Do note that a HA setup can be costly; 2 AZs with a NAT Gateway, Auto Scaling Group of at least 2 instances, Load Balancer and alerts with all of it running constantly runs up around 100$ per month.
 
 ## Requirements 
 
