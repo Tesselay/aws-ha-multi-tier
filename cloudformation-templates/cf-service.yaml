@@ -25,15 +25,6 @@ Parameters:
     MinValue: 1
     MaxValue: 50000
     Description: Unique per listener; lower numbers are evaluated first.
-  AppComponents:
-    Type: String
-    Description: App specific env var for the components to be rendered.
-    Default: all
-    AllowedValues: [all, leftArm, rightArm, leftLeg, rightLeg]
-  AppStartupDelay:
-    Type: String
-    Description: App specific env var to delay runtime startup.
-    Default: "0s"
   DesiredCount:
     Type: Number
     Default: 2
@@ -196,19 +187,10 @@ Resources:
           PortMappings:
             - ContainerPort: !Ref AppPort
               Protocol: tcp
-          Environment:
-            - Name: PORT
+          EnvironmentFiles:
+            - Name: APP_PORT
               Value: !Ref AppPort
-            - Name: PODTATO_COMPONENT
-              Value: !Ref AppComponents
-            - Name: PODTATO_STARTUP_DELAY
-              Value: !Ref AppStartupDelay
           Secrets:
-            - Name: PODTATO_SECRET_MESSAGE
-              ValueFrom: !Sub
-                - "${ARN}:PODTATO_SECRET_MESSAGE::"
-                - ARN:
-                    Fn::ImportValue: !Sub ${SecretsStackName}-SecretsArn
             - Name: FAULT_INJECTION_TOKEN
               ValueFrom: !Sub
                 - "${ARN}:FAULT_INJECTION_TOKEN::"

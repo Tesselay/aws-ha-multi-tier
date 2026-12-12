@@ -23,7 +23,14 @@
 #
 # Needs AWS CLI v2, jq and cosign.
 
+
 # ----- Configuration ------------------------------------------------------------------
+# --- Make
+SHELL               := /bin/bash
+.SHELLFLAGS         := -eu -o pipefail -c
+.DELETE_ON_ERROR:
+.FORCE:
+
 # --- Init
 APP_NAME			:= example
 ENV					:= dev
@@ -32,7 +39,7 @@ IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
 
 DATA_DIR           	:= data
 EXPORT_DIR          := export
-APP_ENV_PATH		:= $(DATA_DIR)/env.$(ENV).json
+APP_ENV_PATH		:= $(DATA_DIR)/.$(ENV).env
 APP_SECRETS_PATH    := $(DATA_DIR)/secrets.$(ENV).json
 ALERTS_PARAMS       := $(DATA_DIR)/cf-alerts-params.$(ENV).json
 COSIGN_PUB          := $(EXPORT_DIR)/cosign.pub
@@ -77,16 +84,11 @@ DASHBOARD_CF        := cf-dashboard.yaml
 DASHBOARD_STACK     := $(APP_NAME)-dashboard
 DASHBOARD_EXPORT    := $(EXPORT_DIR)/dashboard.json
 
+include $(APP_ENV_PATH)
+
 # --- Helper
 upper 	   = $(shell echo '$(1)' | tr a-z A-Z)
 stack_name = $(or $($(call upper,$(1))_STACK),$(error No $(call upper,$(1))_STACK variable export for export-$(1).json))
-
-# --- Make Configuration
-SHELL               := /bin/bash
-.SHELLFLAGS         := -eu -o pipefail -c
-.DELETE_ON_ERROR:
-.FORCE:
-
 
 # ----- Phony Targets ------------------------------------------------------------------
 .DEFAULT_GOAL := help

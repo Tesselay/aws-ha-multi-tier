@@ -29,12 +29,15 @@ openssl rand -hex 16
 
 ## Usage
 
-FIX VARS:
-- APP_PORT
-- PROJECT vs. APP
-- META_ENV_PATH content
-
 FIX:
 - prod
 - Variables
 - Loops
+
+- [ ] Add pull through cache (ECR::PullThroughCache)
+- [ ] Add ForEach for other parts
+
+- ECR Repository deployed as template, not yet own
+- Secrets deployed separately from file
+- Input app env vars and secrets and alert email in data path
+- Env vars and secrets cant be easily provided dynamically for CF templates. ForEach loops can't render list entries. For now they need to be added one by one inside the service stack, later this may be provided by Terraform or via a custom, small renderer.
