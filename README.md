@@ -41,3 +41,4 @@ FIX:
 - Secrets deployed separately from file
 - Input app env vars and secrets and alert email in data path
 - Env vars and secrets cant be easily provided dynamically for CF templates. ForEach loops can't render list entries. For now they need to be added one by one inside the service stack, later this may be provided by Terraform or via a custom, small renderer.
+- Fault injection flow can be skipped - app surface testing ought to be done app side anyhow. The AWS URI can be exported and used app side.

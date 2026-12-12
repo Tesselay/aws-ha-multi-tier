@@ -36,6 +36,8 @@ APP_NAME			:= example
 ENV					:= dev
 REPOSITORY_NAME     := $(ENV)/$(APP_NAME)
 IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
+READINESS_PATH      := /readyz
+HEALTH_PATH			:= /healthz
 
 DATA_DIR           	:= data
 EXPORT_DIR          := export
@@ -294,7 +296,7 @@ teardown-dashboard:
 # ----- Testing ------------------------------------------------------------------------
 test-smoke: $(INGRESS_EXPORT)
 	APP_URI=$$(jq -er .LoadBalancerDNSName $<) && \
-	source ./test-smoke.sh "$(APP_URI)" "$(CLUSTER_STACK)" "$(SERVICE_STACK)"
+	source ./test-smoke.sh "$(APP_URI)" "$(HEALTH_PATH)" "$(CLUSTER_STACK)" "$(SERVICE_STACK)"
 
 test-acceptance:
 	source ./test-reachability.sh "$(SERVICE_STACK)"

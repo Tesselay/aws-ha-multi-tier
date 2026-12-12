@@ -86,19 +86,23 @@ read -r -a TASKS <<<"$(aws ecs list-tasks \
         --query 'taskArns[]' \
 		--output text --no-cli-pager)"
 
-echo "== Testing application via fault injection on tasks ${TASKS[*]}."
+if [[ -n $TOKEN ]]; then
+    echo "== Testing application via fault injection on tasks ${TASKS[*]}."
 
-echo
-curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=health"
-testConnection "$URI"
+    echo
+    curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=health"
+    testConnection "$URI"
 
-echo
-curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=app&for=5m"
-testConnection "$URI" 
+    echo
+    curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=app&for=5m"
+    testConnection "$URI" 
 
-echo
-curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=all"
-testConnection "$URI" 
+    echo
+    curl -s -X POST -H "X-Fault-Token: $TOKEN" "$URI/admin/fault?scope=all"
+    testConnection "$URI" 
+else
+    echo "== No fault injection provided, skip fault injection test on tasks ${TASKS[*]}."
+fi
 
 # ----- ECS Takedown -------------------------------------------------------------------
 read -r -a TASKS <<<"$(aws ecs list-tasks --cluster "$CLUSTER_NAME" --query 'taskArns[]' --output text --no-cli-pager)"

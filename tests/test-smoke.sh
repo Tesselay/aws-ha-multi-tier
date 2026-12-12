@@ -2,19 +2,15 @@
 set -euo pipefail
 
 declare -r URI="$1"
-declare -r CLUSTER_STACK="$2"
-declare -r SERVICE_STACK="$3"
+declare -r HEALTH_PATH="$2"
+declare -r CLUSTER_STACK="$3"
+declare -r SERVICE_STACK="$4"
 
 declare CLUSTER_NAME
 CLUSTER_NAME=$(aws cloudformation describe-stacks \
         --stack-name "$CLUSTER_STACK" \
         --query "Stacks[0].Outputs[?OutputKey=='ClusterName'].OutputValue" \
         --output text)
-
-
-
-
-
 declare FAILURES=0
 
 function reportPass {
@@ -34,19 +30,6 @@ function reportFail {
 
     echo "  FAIL  ${_MESSAGE}"
     (( FAILURES+=1 ))
-}
-
-function arrayContains {
-    declare -r _VALUE="$1"
-    shift
-
-    declare _ELEMENT
-    for _ELEMENT in "$@"; do
-        if [[ $_ELEMENT == "$_VALUE" ]]; then
-            return 0
-        fi
-    done
-    return 1
 }
 
 function testConnection {
@@ -74,7 +57,7 @@ testConnection "$URI"
 
 echo
 echo "== Testing application health path."
-testConnection "$URI/healthz"
+testConnection "${URI}${HEALTH_PATH}"
 
 # ----- Test Cluster -------------------------------------------------------------------
 declare -a TASKS
