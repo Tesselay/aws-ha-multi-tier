@@ -201,18 +201,12 @@ Resources:
       CustomRoleArn: !GetAtt ECRTemplateRole.Arn
 
 Outputs:
-  ECRKeyArn:
-    Description: Encrypts repositories created from the prod/ template
-    Value: !GetAtt ECRKey.Arn
   CosignKeyURI:
     Description: Passed to cosign as --key
     Value: !Sub awskms:///${CosignKeyAlias}
   CosignSigningPolicyArn:
     Description: Attach to the user or CI role that signs images
     Value: !Ref CosignSigningPolicy
-  TemplateRoleArn:
-    Description: The role ECR assumes when it creates prod/ repositories
-    Value: !GetAtt ECRTemplateRole.Arn
   RegistryURI:
     Description: Registry host for docker login, push and pull
     Value: !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}
