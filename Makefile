@@ -28,8 +28,9 @@
 # ----- Configuration ------------------------------------------------------------------
 # --- Init
 APP_NAME			:= example
-APP_ENV_PATH		:= 
 ENV					:= dev
+APP_ENV_PATH		:=
+APP_SECRETS_PATH    :=
 EXPORT_PATH         := export/
 REPOSITORY_NAME     := $(ENV)/$(APP_NAME)
 IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
@@ -50,7 +51,6 @@ REGISTRY_EXPORT     := $(EXPORT_PATH)/registry.json
 
 SECRETS_CF          := cf-secrets.yaml
 SECRETS_STACK       := $(APP_NAME)-$(ENV)-secrets
-SECRETS_ID          := $(APP_NAME)/$(ENV)/env
 SECRETS_EXPORT      := $(EXPORT_PATH)/secrets.json
 
 ALERTS_CF           := cf-alerts.yaml
@@ -120,11 +120,11 @@ $(EXPORT_PATH)export-%.json: .FORCE
 		--query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' \
 		--output json | jq 'map({(.OutputKey): .OutputValue}) | add' > $@
 
-post-secrets: $(ENV_PATH)
+post-secrets: $(APP_SECRETS_PATH) $(SECRETS_EXPORT)
+	SECRETS_ARN=$$(jq -er .SecretsArn $(SECRETS_EXPORT))
 	aws secretsmanager put-secret-value \
-	    --secret-id $(SECRETS_ID) --secret-string file://$< \
+	    --secret-id $(SECRETS_ARN) --secret-string file://$< \
 		> /dev/null
-	@echo "Updated $(SECRETS_ID) from $<"
 
 
 # ----- Image --------------------------------------------------------------------------
