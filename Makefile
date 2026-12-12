@@ -10,7 +10,7 @@
 #   make infrastructure			Sets up networking and ECS cluster
 #   make release               	Deploys ECS tasks and dashboard - application updates
 #									take this path
-#   make secrets        	   	Pushes secrets into Secrets Manager
+#   make post-secrets        	Pushes secrets into Secrets Manager
 #   make sign				   	Signs image in ECR registry
 #   make verify				   	Verifies image in ECR registry
 #   make test				   	Workflow: Run smoke tests, acceptance tests and #							  		availability test
@@ -19,7 +19,8 @@
 #   make test-availability		Workflow: Run HA tests
 #   make $(META_ENV_PATH)      	Exports key data of stacks
 #   make $(COSIGN_PUB)         	Exports public key locally
-#   make deploy-*			   	Deploy different stacks
+#   make deploy-*			   	Deploy different stacks, depends on *_STACK variable
+#   make export-*               Export different stacks, depends on *_STACK variable
 #
 #
 # Needs AWS CLI v2, jq and cosign.
@@ -30,6 +31,9 @@ APP_NAME			:= example
 APP_ENV_PATH		:= 
 ENV					:= dev
 DATA_PATH           := data/
+REPOSITORY_NAME     := $(ENV)/$(APP_NAME)
+IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
+COSIGN_PUB          := cosign.pub
 
 # --- AWS
 AWS_CLI_PATH        := .aws/
@@ -41,43 +45,29 @@ export AWS_PROFILE
 # Stacks are split by scope and deployment stage
 REGISTRY_CF         := cf-registry.yaml
 REGISTRY_STACK      := $(APP_NAME)-registry
-REGISTRY_EXPORT     := export-registry.json
 
 SECRETS_CF          := cf-secrets.yaml
 SECRETS_STACK       := $(APP_NAME)-$(ENV)-secrets
-SECRETS_EXPORT      := export-secrets.json
 SECRETS_ID          := $(APP_NAME)/$(ENV)/env
 
 ALERTS_CF           := cf-alerts.yaml
 ALERTS_STACK		:= $(APP_NAME)-alerts
-ALERTS_EXPORT       := export-alerts.json
 ALERTS_PARAMS       := cf-alerts.params.json
 
 NETWORK_CF          := cf-network.yaml
 NETWORK_STACK       := $(APP_NAME)-network
-NETWORK_EXPORT      := export-network.json
 
 INGRESS_CF          := cf-ingress.yaml
 INGRESS_STACK       := $(APP_NAME)-ingress
-INGRESS_EXPORT      := export-ingress.json
 
 CLUSTER_CF          := cf-cluster.yaml
 CLUSTER_STACK       := $(APP_NAME)-cluster
-CLUSTER_EXPORT      := export-cluster.json
 
 SERVICE_CF          := cf-service.yaml
 SERVICE_STACK       := $(APP_NAME)-$(ENV)-service
-SERVICE_EXPORT      := export-service.json
 
 DASHBOARD_CF        := cf-dashboard.yaml
 DASHBOARD_STACK     := $(APP_NAME)-dashboard
-DASHBOARD_EXPORT    := export-dashboard.json
-
-# --- App
-REPOSITORY_NAME     := $(ENV)/$(APP_NAME)
-IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
-
-COSIGN_PUB          := cosign.pub
 
 # --- Helper
 upper 	   = $(shell echo '$(1)' | tr a-z A-Z)
@@ -91,15 +81,15 @@ SHELL               := /bin/bash
 
 
 # ----- Phony Targets ------------------------------------------------------------------
-.DEFAULT_GOAL       := help
-.PHONY: help init read secrets \
+.DEFAULT_GOAL := help
+.PHONY: help init read post-secrets \
 		docker-push docker-login sign verify \
 		deploy-secrets deploy-registry deploy-alerts deploy-network deploy-ingress deploy-cluster deploy-service deploy-dashboard \
 		test test-smoke test-acceptance test-availability \
 		teardown-all teardown-infrastructure teardown-app \
 		teardown-service teardown-cluster teardown-ingress teardown-registry teardown-network teardown-secrets teardown-alerts
 
-init: deploy-registry deploy-secrets secrets $(META_ENV_PATH) deploy-alerts 
+init: deploy-registry deploy-secrets secrets deploy-alerts 
 infrastructure: deploy-network deploy-ingress deploy-cluster 
 release: deploy-service deploy-dashboard
 
@@ -120,7 +110,7 @@ export-%.json: .FORCE
 		--query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' \
 		--output json | jq 'map({(.OutputKey): .OutputValue}) | add' > $(DATA_PATH)$@
 
-secrets: $(ENV_PATH)
+post-secrets: $(ENV_PATH)
 	aws secretsmanager put-secret-value \
 	    --secret-id $(SECRETS_ID) --secret-string file://$< \
 		> /dev/null
@@ -130,13 +120,13 @@ secrets: $(ENV_PATH)
 # ----- Image --------------------------------------------------------------------------
 docker-push: docker-login export-registry.json
 	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
-	docker tag $(APP):$(IMAGE_TAG) $(REPOSITORY_URI):$(IMAGE_TAG) && \
+	docker tag $(APP_NAME):$(IMAGE_TAG) $(REPOSITORY_URI):$(IMAGE_TAG) && \
 	docker push $(REPOSITORY_URI):$(IMAGE_TAG)
 
 docker-login: export-registry.json
-	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
+	REGISTRY_URI=$$(jq -er .RegistryUri $<) && \
 	aws ecr get-login-password \
-		| docker login $(RegistryUri) --username AWS --password-stdin 
+		| docker login $(REGISTRY_URI) --username AWS --password-stdin 
 
 $(COSIGN_PUB): export-registry.json
 	COSIGN_KEY=$$(jq -er .CosignKeyURI $<) && \
@@ -166,8 +156,8 @@ deploy-secrets:
 		--stack-name $(SECRETS_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides AppName=$(APP) Environment=$(ENV) \
-		--tags project=$(PROJECT) app=$(APP) env=$(ENV)
+		--parameter-overrides AppName=$(APP_NAME) Environment=$(ENV) \
+		--tags project=$(APP_NAME) app=$(APP_NAME) env=$(ENV)
 
 deploy-registry:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
@@ -175,8 +165,8 @@ deploy-registry:
 		--stack-name $(REGISTRY_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) RepositoryName=$(REPOSITORY_NAME) \
-		--tags project=$(PROJECT)
+		--parameter-overrides ProjectName=$(APP_NAME) RepositoryName=$(REPOSITORY_NAME) \
+		--tags project=$(APP_NAME)
 
 deploy-alerts:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
@@ -184,9 +174,9 @@ deploy-alerts:
 		--stack-name $(ALERTS_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) \
+		--parameter-overrides ProjectName=$(APP_NAME) \
 		--parameter-overrides file://$(ALERTS_PARAMS) \
-		--tags project=$(PROJECT)
+		--tags project=$(APP_NAME)
 
 deploy-network:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
@@ -194,8 +184,8 @@ deploy-network:
 		--stack-name $(NETWORK_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) \
-		--tags project=$(PROJECT)
+		--parameter-overrides ProjectName=$(APP_NAME) \
+		--tags project=$(APP_NAME)
 
 deploy-ingress:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
@@ -203,8 +193,8 @@ deploy-ingress:
 		--stack-name $(INGRESS_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) AlertsStackName=$(ALERTS_STACK) \
-		--tags project=$(PROJECT)
+		--parameter-overrides ProjectName=$(APP_NAME) NetworkStackName=$(NETWORK_STACK) AlertsStackName=$(ALERTS_STACK) \
+		--tags project=$(APP_NAME)
 
 deploy-cluster:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
@@ -212,8 +202,8 @@ deploy-cluster:
 		--stack-name $(CLUSTER_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) AlertsStackName=$(ALERTS_STACK) \
-		--tags project=$(PROJECT)
+		--parameter-overrides ProjectName=$(APP_NAME) NetworkStackName=$(NETWORK_STACK) AlertsStackName=$(ALERTS_STACK) \
+		--tags project=$(APP_NAME)
 
 deploy-service:	export-network.json
 	$(eval $@_IMAGE_DIGEST := $(shell aws ecr describe-images \
@@ -226,8 +216,8 @@ deploy-service:	export-network.json
 		--stack-name $(SERVICE_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$($@_IMAGE_DIGEST) AvailabilityZones=$(AZs) AppPort=$(APP_PORT) \
-		--tags project=$(PROJECT) app=$(APP) env=$(ENV)
+		--parameter-overrides ProjectName=$(APP_NAME) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$($@_IMAGE_DIGEST) AvailabilityZones=$(AZs) AppPort=$(APP_PORT) \
+		--tags project=$(APP_NAME) app=$(APP_NAME) env=$(ENV)
 
 deploy-dashboard:
 	AWS_PROFILE=$(AWS_PROFILE_IAM) aws cloudformation deploy \
@@ -235,8 +225,8 @@ deploy-dashboard:
 		--stack-name $(DASHBOARD_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) IngressStackName=$(INGRESS_STACK) ServiceStackName=$(SERVICE_STACK) ClusterStackName=$(CLUSTER_STACK) \
-		--tags project=$(PROJECT)
+		--parameter-overrides ProjectName=$(APP_NAME) IngressStackName=$(INGRESS_STACK) ServiceStackName=$(SERVICE_STACK) ClusterStackName=$(CLUSTER_STACK) \
+		--tags project=$(APP_NAME)
 
 
 # ----- Teardown -----------------------------------------------------------------------
