@@ -7,10 +7,15 @@ Description: 'practice-pha registry stack: KMS keys for ECR encryption and
 Parameters:
   ProjectName:
     Type: String
-    Default: practice-pha
+    Default: example
     AllowedPattern: ^[a-z0-9-]+$
     Description: Prefix for key aliases and resource names. cosign finds its key
       through the alias.
+  RepositoryName:
+    Type: String
+    Default: example
+    AllowedPattern: ^[a-z0-9-]+$
+    Description: Name for the repository in which the image is stored.
 
 Resources:
   # ----- Encryption key for ECR -------------------------------------------------------
@@ -156,10 +161,10 @@ Resources:
     Type: AWS::ECR::RepositoryCreationTemplate
     Metadata:
       com.aws.cloudformation.Context:
-        why: Image immutability for integrity. Expire older images for storage saving.
+        why: Image immutability for integrity. Expire older images for storage saving. Should be applied for pull-through caching and 
     Properties:
-      Prefix: prod
-      Description: For repositories under prod/ created by pull-through cache, create
+      Prefix: /
+      Description: For all repositories created by pull-through cache, create
         on push or replication
       AppliedFor:
         - PULL_THROUGH_CACHE
@@ -211,3 +216,6 @@ Outputs:
   RegistryURI:
     Description: Registry host for docker login, push and pull
     Value: !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}
+  RepositoryURI:
+    Description: Full repository address for docker, cosign, etc.
+    Value: !Sub ${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${RepositoryName}

@@ -73,15 +73,11 @@ DASHBOARD_CF        := cf-dashboard.yaml
 DASHBOARD_STACK     := $(APP_NAME)-dashboard
 DASHBOARD_EXPORT    := export-dashboard.json
 
--include $(META_ENV_PATH)
-
 # --- App
 REPOSITORY_NAME     := $(ENV)/$(APP_NAME)
-REPOSITORY_URI      := $(RegistryUri)/$(REPOSITORY_NAME)
 IMAGE_TAG			:= $(shell git rev-parse --short HEAD)
 
 COSIGN_PUB          := cosign.pub
-COSIGN_KEY          := awskms:///alias/$(PROJECT)-cosign
 
 APP_URI             ?= http://$(shell aws cloudformation describe-stacks \
         					--stack-name $(INGRESS_STACK) \
@@ -139,28 +135,35 @@ export-%.json: .FORCE
 
 
 # ----- Image --------------------------------------------------------------------------
-docker-push: docker-login 
-	docker tag $(APP):$(IMAGE_TAG) $(REPOSITORY_URI):$(IMAGE_TAG)
+docker-push: docker-login export-registry.json
+	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
+	docker tag $(APP):$(IMAGE_TAG) $(REPOSITORY_URI):$(IMAGE_TAG) && \
 	docker push $(REPOSITORY_URI):$(IMAGE_TAG)
 
-docker-login: $(META_ENV_PATH)
+docker-login: export-registry.json
+	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
 	aws ecr get-login-password \
 		| docker login $(RegistryUri) --username AWS --password-stdin 
 
-$(COSIGN_PUB):
+$(COSIGN_PUB): export-registry.json
+	COSIGN_KEY=$$(jq -er .CosignKeyURI $<) && \
 	cosign public-key --key $(COSIGN_KEY) > $@
 
-sign:
-	digest=$$(aws ecr describe-images \
+sign: export-registry.json
+	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
+	COSIGN_KEY=$$(jq -er .CosignKeyURI $<) && \
+	DIGEST=$$(aws ecr describe-images \
 	    --repository-name $(REPOSITORY_NAME) --image-ids imageTag=$(IMAGE_TAG) \
 		--query 'imageDetails[0].imageDigest' --output text) && \
-	cosign sign --yes --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$digest
+	cosign sign --yes --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$DIGEST
 
-verify:
-	digest=$$(aws ecr describe-images \
+verify: export-registry.json
+	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
+	COSIGN_KEY=$$(jq -er .CosignKeyURI $<) && \
+	DIGEST=$$(aws ecr describe-images \
 	    --repository-name $(REPOSITORY_NAME) --image-ids imageTag=$(IMAGE_TAG) \
 		--query 'imageDetails[0].imageDigest' --output text) && \
-	cosign verify --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$digest
+	cosign verify --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$DIGEST
 
 
 # ----- Deploy -------------------------------------------------------------------------
@@ -179,7 +182,7 @@ deploy-registry:
 		--stack-name $(REGISTRY_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(PROJECT) \
+		--parameter-overrides ProjectName=$(PROJECT) RepositoryName=$(REPOSITORY_NAME) \
 		--tags project=$(PROJECT)
 
 deploy-alerts:
