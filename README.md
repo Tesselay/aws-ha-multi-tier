@@ -12,6 +12,9 @@ Do note that a HA setup can be costly; 2 AZs with a NAT Gateway, Auto Scaling Gr
 
 ## Requirements 
 
+### AWS Account
+The deployment requires the invoking user to be authenticated to AWS with `aws login`. For now the deployment requires administrator access.
+
 ### Application Environment Variables & Secrets
 
 Currently app environment and secret variable references still need to be provided inside the service stack manually as CloudFormation currently provides no easy way to read in files dynamically (e.g. ForEach can't produce lists). Later this may be provided by Terraform or via a custom, small renderer.
@@ -50,3 +53,4 @@ A manual is included with the Makfile and can be output with `make` or `make hel
 - [ ] Use ForEach loops for other dynamic locations (e.g. for AvailabilityZones and their respective content).
 - [ ] Add pull through cache (ECR::PullThroughCache).
 - [ ] Use TerraForm or custom renderer for providing env vars to service stack.
+- [ ] Use a CloudFormation service role with a permission boundary.
