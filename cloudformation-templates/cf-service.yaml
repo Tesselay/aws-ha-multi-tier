@@ -187,7 +187,7 @@ Resources:
           PortMappings:
             - ContainerPort: !Ref AppPort
               Protocol: tcp
-          EnvironmentFiles:
+          Environment:
             - Name: APP_PORT
               Value: !Ref AppPort
           Secrets:

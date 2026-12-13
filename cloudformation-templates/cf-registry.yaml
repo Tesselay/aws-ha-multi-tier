@@ -13,8 +13,8 @@ Parameters:
       through the alias.
   RepositoryName:
     Type: String
-    Default: example
-    AllowedPattern: ^[a-z0-9-]+$
+    Default: dev/example
+    AllowedPattern: ^[a-z0-9-]+\/[a-z0-9-]+$
     Description: Name for the repository in which the image is stored.
 
 Resources:
@@ -157,13 +157,13 @@ Resources:
                   - kms:DescribeKey
                 Resource: !GetAtt ECRKey.Arn
 
-  ProdRepositoryCreationTemplate:
+  RepositoryCreationTemplate:
     Type: AWS::ECR::RepositoryCreationTemplate
     Metadata:
       com.aws.cloudformation.Context:
         why: Image immutability for integrity. Expire older images for storage saving.
     Properties:
-      Prefix: /
+      Prefix: ROOT
       Description: For all repositories created by pull-through cache, create
         on push or replication
       AppliedFor:

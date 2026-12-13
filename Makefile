@@ -41,6 +41,7 @@ HEALTH_PATH			:= /healthz
 
 DATA_DIR           	:= data
 EXPORT_DIR          := export
+TEMPLATE_DIR        := cloudformation-templates
 APP_ENV_PATH		:= $(DATA_DIR)/.$(ENV).env
 APP_SECRETS_PATH    := $(DATA_DIR)/secrets.$(ENV).json
 ALERTS_PARAMS       := $(DATA_DIR)/cf-alerts-params.$(ENV).json
@@ -54,35 +55,35 @@ export AWS_PROFILE
 
 # Stacks are split by scope and deployment stage
 # Exports as own variables so they can be referred more concisely
-REGISTRY_CF         := cf-registry.yaml
+REGISTRY_CF         := $(TEMPLATE_DIR)/cf-registry.yaml
 REGISTRY_STACK      := $(APP_NAME)-registry
 REGISTRY_EXPORT     := $(EXPORT_DIR)/registry.json
 
-SECRETS_CF          := cf-secrets.yaml
+SECRETS_CF          := $(TEMPLATE_DIR)/cf-secrets.yaml
 SECRETS_STACK       := $(APP_NAME)-$(ENV)-secrets
 SECRETS_EXPORT      := $(EXPORT_DIR)/secrets.json
 
-ALERTS_CF           := cf-alerts.yaml
+ALERTS_CF           := $(TEMPLATE_DIR)/cf-alerts.yaml
 ALERTS_STACK		:= $(APP_NAME)-alerts
 ALERTS_EXPORT       := $(EXPORT_DIR)/alerts.json
 
-NETWORK_CF          := cf-network.yaml
+NETWORK_CF          := $(TEMPLATE_DIR)/cf-network.yaml
 NETWORK_STACK       := $(APP_NAME)-network
 NETWORK_EXPORT      := $(EXPORT_DIR)/network.json
 
-INGRESS_CF          := cf-ingress.yaml
+INGRESS_CF          := $(TEMPLATE_DIR)/cf-ingress.yaml
 INGRESS_STACK       := $(APP_NAME)-ingress
 INGRESS_EXPORT      := $(EXPORT_DIR)/ingress.json
 
-CLUSTER_CF          := cf-cluster.yaml
+CLUSTER_CF          := $(TEMPLATE_DIR)/cf-cluster.yaml
 CLUSTER_STACK       := $(APP_NAME)-cluster
 CLUSTER_EXPORT      := $(EXPORT_DIR)/cluster.json
 
-SERVICE_CF          := cf-service.yaml
+SERVICE_CF          := $(TEMPLATE_DIR)/cf-service.yaml
 SERVICE_STACK       := $(APP_NAME)-$(ENV)-service
 SERVICE_EXPORT      := $(EXPORT_DIR)/service.json
 
-DASHBOARD_CF        := cf-dashboard.yaml
+DASHBOARD_CF        := $(TEMPLATE_DIR)/cf-dashboard.yaml
 DASHBOARD_STACK     := $(APP_NAME)-dashboard
 DASHBOARD_EXPORT    := $(EXPORT_DIR)/dashboard.json
 
@@ -101,9 +102,9 @@ stack_name = $(or $($(call upper,$(1))_STACK),$(error No $(call upper,$(1))_STAC
 		teardown-all teardown-infrastructure teardown-app \
 		teardown-service teardown-cluster teardown-ingress teardown-registry teardown-network teardown-secrets teardown-alerts
 
-init: check-commands deploy-registry deploy-secrets secrets deploy-alerts 
-infrastructure: deploy-network deploy-ingress deploy-cluster 
-release: deploy-service deploy-dashboard
+init: check-commands deploy-registry deploy-secrets post-secrets
+infrastructure: deploy-alerts deploy-network deploy-ingress deploy-cluster 
+release: docker-push sign deploy-service deploy-dashboard
 
 test: test-smoke test-acceptance test-availability
 
@@ -117,36 +118,36 @@ help:
 	@sed -n '1,/^$$/s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
 
 check-commands:
-	source ./packages.sh
+	source ./commands.sh
 
-$(EXPORT_DIR)/export-%.json: .FORCE
+$(EXPORT_DIR)/%.json: .FORCE
 	@mkdir -p $(@D)
 	aws cloudformation describe-stacks \
 	    --stack-name $(call stack_name,$*) \
-		--query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' \
+		--query 'Stacks[0].Outputs[]' \
 		--output json | jq 'map({(.OutputKey): .OutputValue}) | add' > $@
 
 post-secrets: $(APP_SECRETS_PATH) $(SECRETS_EXPORT)
-	SECRETS_ARN=$$(jq -er .SecretsArn $(SECRETS_EXPORT))
+	SECRETS_ARN=$$(jq -er .SecretsArn $(SECRETS_EXPORT)) && \
 	aws secretsmanager put-secret-value \
-	    --secret-id $(SECRETS_ARN) --secret-string file://$< \
+	    --secret-id $$SECRETS_ARN --secret-string file://$< \
 		> /dev/null
 
 
 # ----- Image --------------------------------------------------------------------------
 docker-push: $(REGISTRY_EXPORT) docker-login
 	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
-	docker tag $(APP_NAME):$(IMAGE_TAG) $(REPOSITORY_URI):$(IMAGE_TAG) && \
-	docker push $(REPOSITORY_URI):$(IMAGE_TAG)
+	docker tag $(APP_NAME):$(IMAGE_TAG) $$REPOSITORY_URI:$(IMAGE_TAG) && \
+	docker push $$REPOSITORY_URI:$(IMAGE_TAG)
 
 docker-login: $(REGISTRY_EXPORT)
-	REGISTRY_URI=$$(jq -er .RegistryUri $<) && \
+	REGISTRY_URI=$$(jq -er .RegistryURI $<) && \
 	aws ecr get-login-password \
-		| docker login $(REGISTRY_URI) --username AWS --password-stdin 
+		| docker login $$REGISTRY_URI --username AWS --password-stdin 
 
 $(COSIGN_PUB): $(REGISTRY_EXPORT)
 	COSIGN_KEY=$$(jq -er .CosignKeyURI $<) && \
-	cosign public-key --key $(COSIGN_KEY) > $@
+	cosign public-key --key $$COSIGN_KEY > $@
 
 sign: $(REGISTRY_EXPORT)
 	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
@@ -154,7 +155,7 @@ sign: $(REGISTRY_EXPORT)
 	DIGEST=$$(aws ecr describe-images \
 	    --repository-name $(REPOSITORY_NAME) --image-ids imageTag=$(IMAGE_TAG) \
 		--query 'imageDetails[0].imageDigest' --output text) && \
-	cosign sign --yes --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$DIGEST
+	cosign sign --yes --key $$COSIGN_KEY $$REPOSITORY_URI@$$DIGEST
 
 verify: $(REGISTRY_EXPORT)
 	REPOSITORY_URI=$$(jq -er .RepositoryURI $<) && \
@@ -162,7 +163,7 @@ verify: $(REGISTRY_EXPORT)
 	DIGEST=$$(aws ecr describe-images \
 	    --repository-name $(REPOSITORY_NAME) --image-ids imageTag=$(IMAGE_TAG) \
 		--query 'imageDetails[0].imageDigest' --output text) && \
-	cosign verify --key $(COSIGN_KEY) $(REPOSITORY_URI)@$$DIGEST
+	cosign verify --key $$COSIGN_KEY $$REPOSITORY_URI@$$DIGEST
 
 
 # ----- Deploy -------------------------------------------------------------------------
@@ -233,7 +234,7 @@ deploy-service:	$(NETWORK_EXPORT) $(REGISTRY_EXPORT)
 		--stack-name $(SERVICE_STACK) \
 		--capabilities CAPABILITY_IAM \
 		--no-fail-on-empty-changeset \
-		--parameter-overrides ProjectName=$(APP_NAME) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$(REPOSITORY_URI) ImageDigest=$($@_IMAGE_DIGEST) AvailabilityZones=$(AZs) AppPort=$(APP_PORT) \
+		--parameter-overrides ProjectName=$(APP_NAME) NetworkStackName=$(NETWORK_STACK) IngressStackName=$(INGRESS_STACK) ClusterStackName=$(CLUSTER_STACK) SecretsStackName=$(SECRETS_STACK) AlertsStackName=$(ALERTS_STACK) RepositoryURI=$$REPOSITORY_URI ImageDigest=$($@_IMAGE_DIGEST) AvailabilityZones=$$AZs AppPort=$(APP_PORT) \
 		--tags project=$(APP_NAME) app=$(APP_NAME) env=$(ENV)
 
 deploy-dashboard:
@@ -299,11 +300,11 @@ teardown-dashboard:
 # ----- Testing ------------------------------------------------------------------------
 test-smoke: $(INGRESS_EXPORT)
 	APP_URI=$$(jq -er .LoadBalancerDNSName $<) && \
-	source ./test-smoke.sh "$(APP_URI)" "$(HEALTH_PATH)" "$(CLUSTER_STACK)" "$(SERVICE_STACK)"
+	source ./tests/test-smoke.sh "$$APP_URI" "$(HEALTH_PATH)" "$(CLUSTER_STACK)" "$(SERVICE_STACK)"
 
 test-acceptance:
-	source ./test-reachability.sh "$(SERVICE_STACK)"
+	source ./tests/test-reachability.sh "$(SERVICE_STACK)"
 
 test-availability: $(INGRESS_EXPORT)
 	APP_URI=$$(jq -er .LoadBalancerDNSName $<) && \
-	source ./test-availability.sh "$(APP_URI)" "$(CLUSTER_STACK)" $(shell jq ".FAULT_INJECTION_TOKEN" $(APP_SECRETS_PATH))
+	source ./tests/test-availability.sh "$$APP_URI" "$(CLUSTER_STACK)" $(shell jq ".FAULT_INJECTION_TOKEN" $(APP_SECRETS_PATH))

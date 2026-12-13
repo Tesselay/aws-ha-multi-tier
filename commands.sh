@@ -5,7 +5,7 @@ declare -ra COMMANDS=(make docker aws jq curl)
 declare -a MISSING=()
 
 for COMMAND in "${COMMANDS[@]}"; do
-    if ! command -v "$PACKAGE" >/dev/null 2>&1; then
+    if ! command -v "$COMMAND" >/dev/null 2>&1; then
         MISSING+=("$COMMAND")
     fi
 done
